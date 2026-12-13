@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -22,6 +24,7 @@ private const val REQUEST_ANSWER = 1
 private const val REQUEST_HANG_UP = 2
 
 /** Notifications of the live call, in the call style of the system. */
+@RequiresApi(Build.VERSION_CODES.O)
 class LiveCallNotifications @Inject constructor(@ApplicationContext private val context: Context) {
 
     private val caller: Person

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,6 +103,7 @@ internal fun LiveCallDebugContent(
 }
 
 @Composable
+@ReadOnlyComposable
 private fun unavailableText(uiState: LiveCallDebugUiState): String = stringResource(
     when (uiState) {
         LiveCallDebugUiState.UnsupportedDevice -> commonR.string.live_call_unsupported_device

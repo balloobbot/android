@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ internal fun LiveCallContent(
 }
 
 @Composable
+@ReadOnlyComposable
 private fun statusText(status: LiveCallStatus): String = when (status) {
     LiveCallStatus.NoCall -> ""
 
