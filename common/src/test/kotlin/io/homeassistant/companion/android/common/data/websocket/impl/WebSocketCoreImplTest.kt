@@ -9,9 +9,16 @@ import io.homeassistant.companion.android.common.data.servers.UrlState
 import io.homeassistant.companion.android.common.data.websocket.SubscriptionReconnectPolicy
 import io.homeassistant.companion.android.common.data.websocket.WebSocketRequest
 import io.homeassistant.companion.android.common.data.websocket.WebSocketState
+import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_CAMERA_WEBRTC_OFFER
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_ENTITIES
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_EVENTS
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistChatLogDelta
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineChatLogDelta
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEvent
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventType
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunEnd
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.CompressedStateChangedEvent
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.MessageSocketResponse
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.StateChangedEvent
@@ -1605,6 +1612,80 @@ class WebSocketCoreImplTest {
                     ),
                     awaitItem(),
                 )
+            }
+        }
+
+        @Test
+        fun `Given a live Assist pipeline run When its events arrive Then the live fields are decoded`() = runTest {
+            setupServer()
+            prepareAuthenticationAnswer()
+            assertTrue(webSocketCore.connect())
+
+            // Message sent by subscribeTo to request for events
+            mockResultSuccessForId(2)
+
+            webSocketCore.subscribeTo<AssistPipelineEvent>(
+                SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN,
+                mapOf("live" to true),
+            ).test {
+                establishSubscription()
+                webSocketListener.onMessage(
+                    mockConnection,
+                    """{"id":2,"type":"event","event":{"type":"run-start","data":{"pipeline":"conversation.live_echo","language":"en","conversation_id":"01M9RQJX3M2NNT7S28W236ZZSN","runner_data":{"stt_binary_handler_id":1,"timeout":300},"live":true,"tts_output":{"token":"abc.wav","url":"/api/assist_pipeline/live_audio/abc.wav","mime_type":"audio/x-wav","stream_response":true}},"timestamp":"2026-12-13T22:15:14.804532+00:00"}}""",
+                )
+                val runStart = awaitItem().data as AssistPipelineRunStart
+                assertTrue(runStart.live)
+                assertEquals(1, runStart.runnerData["stt_binary_handler_id"])
+                assertEquals("/api/assist_pipeline/live_audio/abc.wav", runStart.ttsOutput?.url)
+
+                webSocketListener.onMessage(
+                    mockConnection,
+                    """{"id":2,"type":"event","event":{"type":"chat-log-delta","data":{"delta":{"role":"assistant","content":"Hello"}},"timestamp":"2026-12-13T22:15:15.000000+00:00"}}""",
+                )
+                assertEquals(
+                    AssistPipelineEvent(
+                        AssistPipelineEventType.CHAT_LOG_DELTA,
+                        AssistPipelineChatLogDelta(AssistChatLogDelta(content = "Hello", role = "assistant")),
+                    ),
+                    awaitItem(),
+                )
+
+                webSocketListener.onMessage(
+                    mockConnection,
+                    """{"id":2,"type":"event","event":{"type":"chat-log-delta","data":{"delta":{"content":", this is your home"}},"timestamp":"2026-12-13T22:15:15.100000+00:00"}}""",
+                )
+                assertEquals(
+                    AssistPipelineChatLogDelta(AssistChatLogDelta(content = ", this is your home")),
+                    awaitItem().data,
+                )
+
+                webSocketListener.onMessage(
+                    mockConnection,
+                    """{"id":2,"type":"event","event":{"type":"run-end","data":{"reason":"hang_up"},"timestamp":"2026-12-13T22:15:16.873828+00:00"}}""",
+                )
+                assertEquals(
+                    AssistPipelineEvent(AssistPipelineEventType.RUN_END, AssistPipelineRunEnd(reason = "hang_up")),
+                    awaitItem(),
+                )
+            }
+        }
+
+        @Test
+        fun `Given an Assist pipeline run that is not live When it ends without data Then run-end has no data`() = runTest {
+            setupServer()
+            prepareAuthenticationAnswer()
+            assertTrue(webSocketCore.connect())
+
+            // Message sent by subscribeTo to request for events
+            mockResultSuccessForId(2)
+
+            webSocketCore.subscribeTo<AssistPipelineEvent>(SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN).test {
+                establishSubscription()
+                webSocketListener.onMessage(
+                    mockConnection,
+                    """{"id":2,"type":"event","event":{"type":"run-end","data":null,"timestamp":"2026-12-13T22:15:16.873828+00:00"}}""",
+                )
+                assertEquals(AssistPipelineEvent(AssistPipelineEventType.RUN_END, null), awaitItem())
             }
         }
 

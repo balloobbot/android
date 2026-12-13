@@ -16,6 +16,7 @@ object AssistPipelineEventType {
     const val INTENT_END = "intent-end"
     const val TTS_START = "tts-start"
     const val TTS_END = "tts-end"
+    const val CHAT_LOG_DELTA = "chat-log-delta"
     const val ERROR = "error"
 }
 
@@ -29,7 +30,24 @@ data class AssistPipelineRunStart(
     @Serializable(with = MapAnySerializer::class)
     val runnerData: Map<String, @Polymorphic Any?>,
     val ttsOutput: StreamTtsOutputResponse? = null,
+    val live: Boolean = false,
 ) : AssistPipelineEventData
+
+/**
+ * @property reason why a live run ended, see [AssistPipelineRunEndReason]. A run that is not live
+ * has no reason.
+ */
+@Serializable
+data class AssistPipelineRunEnd(val reason: String? = null) : AssistPipelineEventData
+
+object AssistPipelineRunEndReason {
+    /** The conversation entity ended the live run. */
+    const val HANG_UP = "hang_up"
+
+    /** The client closed its audio. */
+    const val CLOSED = "closed"
+    const val ERROR = "error"
+}
 
 @Serializable
 data class StreamTtsOutputResponse(val mimeType: String, val url: String, val streamResponse: Boolean)
@@ -48,8 +66,21 @@ data class AssistPipelineIntentStart(val engine: String, val language: String, v
 @Serializable
 data class AssistPipelineIntentProgress(val chatLogDelta: AssistChatLogDelta? = null) : AssistPipelineEventData
 
+/** A part of the chat log that a live run reports outside of the intent stage. */
 @Serializable
-data class AssistChatLogDelta(val content: String? = null)
+data class AssistPipelineChatLogDelta(val delta: AssistChatLogDelta) : AssistPipelineEventData
+
+/**
+ * @property role set when the delta starts a new message, see [AssistChatLogRole]. A delta
+ * without role continues the last message.
+ */
+@Serializable
+data class AssistChatLogDelta(val content: String? = null, val role: String? = null)
+
+object AssistChatLogRole {
+    const val USER = "user"
+    const val ASSISTANT = "assistant"
+}
 
 @Serializable
 data class AssistPipelineIntentEnd(val intentOutput: ConversationResponse) : AssistPipelineEventData

@@ -23,12 +23,14 @@ import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketCo
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_ENTITIES
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_TRIGGER
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AreaRegistryUpdatedEvent
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineChatLogDelta
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineError
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEvent
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventType
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineIntentEnd
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineIntentProgress
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineIntentStart
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunEnd
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineSttEnd
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineTtsEnd
@@ -1151,6 +1153,16 @@ internal class WebSocketCoreImpl(
 
                         AssistPipelineEventType.TTS_END ->
                             kotlinJsonMapper.decodeFromJsonElement<AssistPipelineTtsEnd>(eventDataMap)
+
+                        AssistPipelineEventType.CHAT_LOG_DELTA ->
+                            kotlinJsonMapper.decodeFromJsonElement<AssistPipelineChatLogDelta>(eventDataMap)
+
+                        // Only a live run has data
+                        AssistPipelineEventType.RUN_END -> if (eventDataMap is JsonObject) {
+                            kotlinJsonMapper.decodeFromJsonElement<AssistPipelineRunEnd>(eventDataMap)
+                        } else {
+                            null
+                        }
 
                         AssistPipelineEventType.ERROR ->
                             kotlinJsonMapper.decodeFromJsonElement<AssistPipelineError>(eventDataMap)

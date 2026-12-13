@@ -34,6 +34,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.unmockkAll
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.awaitCancellation
@@ -475,6 +476,106 @@ class WebSocketRepositoryImplTest {
             )
 
             assertEquals("stt", dataSlot.captured["start_stage"])
+        }
+    }
+
+    @Nested
+    inner class LiveSession {
+
+        private fun mockPipelineList(extraFields: String) {
+            val response = """
+                {
+                  "pipelines": [
+                    {
+                      "id": "conversation.live_echo",
+                      "name": "Live Echo",
+                      "language": "en",
+                      "conversation_engine": "conversation.live_echo",
+                      "conversation_language": "en"
+                    }
+                  ],
+                  "preferred_pipeline": "conversation.live_echo"
+                  $extraFields
+                }
+            """.trimIndent().toJsonObjectOrNull()
+            coEvery {
+                webSocketCore.sendMessage(mapOf("type" to "assist_pipeline/pipeline/list"))
+            } returns MessageSocketResponse(id = 1, success = true, result = response)
+        }
+
+        @Test
+        fun `Given a server with live runs When getting pipelines Then the live pipelines are listed`() = runTest {
+            mockPipelineList(extraFields = """, "live_pipelines": ["conversation.live_echo"]""")
+
+            assertEquals(listOf("conversation.live_echo"), repository.getAssistPipelines()?.livePipelines)
+        }
+
+        @Test
+        fun `Given a server without live runs When getting pipelines Then there is no list of live pipelines`() = runTest {
+            mockPipelineList(extraFields = "")
+
+            val pipelines = repository.getAssistPipelines()
+
+            assertEquals(1, pipelines?.pipelines?.size)
+            assertNull(pipelines?.livePipelines)
+        }
+
+        @Test
+        fun `Given a start message When running a live session Then the run command has the live fields`() = runTest {
+            val dataSlot = slot<Map<String, Any?>>()
+            coEvery {
+                webSocketCore.subscribeTo<AssistPipelineEvent>(
+                    type = SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN,
+                    data = capture(dataSlot),
+                    timeout = any(),
+                    reconnectPolicy = SubscriptionReconnectPolicy.Complete,
+                )
+            } returns emptyFlow()
+            coEvery { webSocketCore.server() } returns null
+
+            repository.runAssistPipelineForLiveSession(
+                sampleRate = VOICE_SAMPLE_RATE,
+                pipelineId = "conversation.live_echo",
+                startMessage = "Hello",
+                timeout = 1.hours,
+            )
+
+            assertEquals(
+                mapOf(
+                    "start_stage" to "stt",
+                    "end_stage" to "tts",
+                    "input" to mapOf("sample_rate" to VOICE_SAMPLE_RATE),
+                    "conversation_id" to null,
+                    "pipeline" to "conversation.live_echo",
+                    "live" to true,
+                    "live_start_message" to "Hello",
+                    "timeout" to 3600L,
+                ),
+                dataSlot.captured,
+            )
+        }
+
+        @Test
+        fun `Given no start message When running a live session Then the run command has no start message`() = runTest {
+            val dataSlot = slot<Map<String, Any?>>()
+            coEvery {
+                webSocketCore.subscribeTo<AssistPipelineEvent>(
+                    type = SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN,
+                    data = capture(dataSlot),
+                    timeout = any(),
+                    reconnectPolicy = SubscriptionReconnectPolicy.Complete,
+                )
+            } returns emptyFlow()
+            coEvery { webSocketCore.server() } returns null
+
+            repository.runAssistPipelineForLiveSession(
+                sampleRate = VOICE_SAMPLE_RATE,
+                pipelineId = "conversation.live_echo",
+                startMessage = null,
+                timeout = 1.hours,
+            )
+
+            assertFalse(dataSlot.captured.containsKey("live_start_message"))
         }
     }
 

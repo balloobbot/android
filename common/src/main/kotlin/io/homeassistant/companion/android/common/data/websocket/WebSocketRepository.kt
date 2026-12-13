@@ -34,6 +34,7 @@ import io.homeassistant.companion.android.common.data.websocket.impl.entities.We
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.WebRtcEvent
 import javax.inject.Inject
 import javax.inject.Provider
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 
 interface WebSocketRepository {
@@ -176,6 +177,23 @@ interface WebSocketRepository {
         pipelineId: String? = null,
         conversationId: String? = null,
         wakeWordPhrase: String? = null,
+    ): Flow<AssistPipelineEvent>
+
+    /**
+     * Run the Assist pipeline as a live session: the audio of the user and the audio of the
+     * conversation entity stay open until one side ends the run.
+     *
+     * Requires a pipeline listed in [AssistPipelineListResponse.livePipelines].
+     *
+     * @param startMessage what the conversation entity says first
+     * @param timeout how long the server lets the run last
+     * @return a Flow that will emit all events for the pipeline
+     */
+    suspend fun runAssistPipelineForLiveSession(
+        sampleRate: Int,
+        pipelineId: String,
+        startMessage: String?,
+        timeout: Duration,
     ): Flow<AssistPipelineEvent>
 
     /**

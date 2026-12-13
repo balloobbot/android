@@ -54,6 +54,7 @@ import io.homeassistant.companion.android.common.data.websocket.impl.entities.to
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.webRtcJsonMapper
 import io.homeassistant.companion.android.common.util.kotlinJsonMapper
 import io.homeassistant.companion.android.common.util.toHexString
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
@@ -363,6 +364,24 @@ class WebSocketRepositoryImpl internal constructor(
         conversationId = conversationId,
     )
 
+    override suspend fun runAssistPipelineForLiveSession(
+        sampleRate: Int,
+        pipelineId: String,
+        startMessage: String?,
+        timeout: Duration,
+    ): Flow<AssistPipelineEvent> = runAssistPipeline(
+        startStage = "stt",
+        endStage = "tts",
+        input = mapOf("sample_rate" to sampleRate),
+        pipelineId = pipelineId,
+        conversationId = null,
+        extraData = buildMap {
+            put("live", true)
+            startMessage?.let { put("live_start_message", it) }
+            put("timeout", timeout.inWholeSeconds)
+        },
+    )
+
     override suspend fun sendVoiceData(binaryHandlerId: Int, data: ByteArray): Boolean =
         webSocketCore.sendBytes(byteArrayOf(binaryHandlerId.toByte()) + data)
 
@@ -562,8 +581,10 @@ class WebSocketRepositoryImpl internal constructor(
         input: Map<String, Any?>,
         pipelineId: String?,
         conversationId: String?,
+        extraData: Map<String, Any?> = emptyMap(),
     ): Flow<AssistPipelineEvent> {
         val data = buildMap {
+            putAll(extraData)
             put("start_stage", startStage)
             put("end_stage", endStage)
             put("input", input)
