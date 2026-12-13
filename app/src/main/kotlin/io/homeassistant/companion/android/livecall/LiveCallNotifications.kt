@@ -1,0 +1,106 @@
+package io.homeassistant.companion.android.livecall
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import dagger.hilt.android.qualifiers.ApplicationContext
+import io.homeassistant.companion.android.common.R as commonR
+import javax.inject.Inject
+
+private const val CHANNEL_INCOMING = "live_call_incoming"
+private const val CHANNEL_ONGOING = "live_call_ongoing"
+
+private const val REQUEST_OPEN = 0
+private const val REQUEST_ANSWER = 1
+private const val REQUEST_HANG_UP = 2
+
+/** Notifications of the live call, in the call style of the system. */
+class LiveCallNotifications @Inject constructor(@ApplicationContext private val context: Context) {
+
+    private val caller: Person
+        get() = Person.Builder()
+            .setName(context.getString(commonR.string.app_name))
+            .setImportant(true)
+            .build()
+
+    /** The call rings: the notification has the ringtone, and answer and decline actions. */
+    fun incomingCall(): Notification {
+        createChannels()
+        return NotificationCompat.Builder(context, CHANNEL_INCOMING)
+            .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
+            .setStyle(
+                NotificationCompat.CallStyle.forIncomingCall(
+                    caller,
+                    hangUpIntent(),
+                    activityIntent(REQUEST_ANSWER, LiveCallActivity.newAnswerIntent(context)),
+                ),
+            )
+            .setContentText(context.getString(commonR.string.live_call_incoming))
+            .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
+            // Shows the call screen when the device is locked
+            .setFullScreenIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)), true)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .build()
+            // The ringtone repeats until the user answers or declines
+            .apply { flags = flags or Notification.FLAG_INSISTENT }
+    }
+
+    /** The call is answered: the notification has a hang up action. */
+    fun ongoingCall(): Notification {
+        createChannels()
+        return NotificationCompat.Builder(context, CHANNEL_ONGOING)
+            .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
+            .setStyle(NotificationCompat.CallStyle.forOngoingCall(caller, hangUpIntent()))
+            .setContentText(context.getString(commonR.string.live_call_ongoing))
+            .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setUsesChronometer(true)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun createChannels() {
+        val incoming = NotificationChannelCompat
+            .Builder(CHANNEL_INCOMING, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(commonR.string.live_call_channel_incoming))
+            // The system does not ring for a call that an app manages: the channel does
+            .setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            .setVibrationEnabled(true)
+            .build()
+        val ongoing = NotificationChannelCompat
+            .Builder(CHANNEL_ONGOING, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName(context.getString(commonR.string.live_call_channel_ongoing))
+            .setSound(null, null)
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(incoming, ongoing))
+    }
+
+    private fun activityIntent(requestCode: Int, intent: Intent): PendingIntent = PendingIntent.getActivity(
+        context,
+        requestCode,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun hangUpIntent(): PendingIntent = PendingIntent.getService(
+        context,
+        REQUEST_HANG_UP,
+        LiveCallService.newHangUpIntent(context),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
