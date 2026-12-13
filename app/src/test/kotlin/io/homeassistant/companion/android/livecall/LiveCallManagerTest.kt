@@ -11,6 +11,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -35,7 +36,7 @@ class LiveCallManagerTest {
     private val systemAnswers = slot<() -> Unit>()
     private val systemHangsUp = slot<() -> Unit>()
 
-    private val manager = LiveCallManager(context, session, { telecom })
+    private val manager = LiveCallManager(context, session, { telecom }, EmptyCoroutineContext)
 
     @BeforeEach
     fun setUp() {

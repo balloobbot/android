@@ -60,14 +60,14 @@ internal class LiveCallDebugViewModel @Inject constructor(
 
     private suspend fun loadPipelines(): LiveCallDebugUiState {
         if (!manager.isSupported) return LiveCallDebugUiState.UnsupportedDevice
-        val server = serverManager.getServer() ?: return LiveCallDebugUiState.LoadFailed
-        val response = serverManager.webSocketRepositoryOrNull(server.id)?.getAssistPipelines()
-            ?: return LiveCallDebugUiState.LoadFailed
-        val pipelines = response.livePipelines() ?: return LiveCallDebugUiState.UnsupportedServer
-        return if (pipelines.isEmpty()) {
-            LiveCallDebugUiState.NoPipelines
-        } else {
-            LiveCallDebugUiState.Ready(server.id, pipelines)
+        val server = serverManager.getServer()
+        val response = server?.let { serverManager.webSocketRepositoryOrNull(it.id)?.getAssistPipelines() }
+        val pipelines = response?.livePipelines()
+        return when {
+            server == null || response == null -> LiveCallDebugUiState.LoadFailed
+            pipelines == null -> LiveCallDebugUiState.UnsupportedServer
+            pipelines.isEmpty() -> LiveCallDebugUiState.NoPipelines
+            else -> LiveCallDebugUiState.Ready(server.id, pipelines)
         }
     }
 }

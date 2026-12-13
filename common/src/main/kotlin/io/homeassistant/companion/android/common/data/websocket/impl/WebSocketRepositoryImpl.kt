@@ -575,6 +575,7 @@ class WebSocketRepositoryImpl internal constructor(
         return response?.success == true
     }
 
+    @Suppress("LongParameterList")
     private suspend fun runAssistPipeline(
         startStage: String,
         endStage: String,

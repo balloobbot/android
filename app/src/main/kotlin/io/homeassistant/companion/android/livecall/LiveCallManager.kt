@@ -13,12 +13,15 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
@@ -33,12 +36,21 @@ private val RING_TIMEOUT = 45.seconds
  * notification.
  */
 @Singleton
-class LiveCallManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class LiveCallManager(
+    private val context: Context,
     private val session: LiveCallSession,
     // A provider, because the Telecom API of the app needs Android 8
     private val telecom: Provider<LiveCallTelecom>,
+    // The audio of the call goes through this context, so it stays off the main thread
+    private val callContext: CoroutineContext,
 ) {
+    @Inject
+    internal constructor(
+        @ApplicationContext context: Context,
+        session: LiveCallSession,
+        telecom: Provider<LiveCallTelecom>,
+    ) : this(context, session, telecom, Dispatchers.Default)
+
     private val _state = MutableStateFlow<LiveCallState>(LiveCallState.Idle)
 
     /** State of the current call, or of the last one when it ended. */
@@ -89,11 +101,11 @@ class LiveCallManager @Inject constructor(
      * [LiveCallService].
      */
     @RequiresApi(Build.VERSION_CODES.O)
-    internal suspend fun runCall(request: LiveCallRequest) {
+    internal suspend fun runCall(request: LiveCallRequest) = withContext(callContext) {
         val call = ActiveCall()
         if (!activeCall.compareAndSet(null, call)) {
             Timber.w("Ignoring a live call, there is one already")
-            return
+            return@withContext
         }
         _state.value = LiveCallState.Ringing
         var reason: LiveCallEndReason = LiveCallEndReason.Error(message = null)

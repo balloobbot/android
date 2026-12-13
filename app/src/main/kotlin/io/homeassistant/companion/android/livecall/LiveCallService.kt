@@ -16,7 +16,6 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.homeassistant.companion.android.common.util.SdkVersion
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -54,7 +53,7 @@ class LiveCallService : LifecycleService() {
                     showState(manager.state.value)
                 } else {
                     showState(LiveCallState.Ringing)
-                    if (request != null) callJob = lifecycleScope.launch(Dispatchers.Default) { holdCall(request) }
+                    if (request != null) callJob = lifecycleScope.launch { holdCall(request) }
                 }
             }
 

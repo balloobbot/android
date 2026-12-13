@@ -21,6 +21,7 @@ import javax.inject.Inject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,10 +61,17 @@ private const val PCM_16_BITS = 16
  * Audio of a live call, on the voice call audio path of the device: the microphone has echo
  * cancellation, and the speech of Home Assistant plays as a voice call.
  */
-class LiveCallAudio @Inject constructor(
-    @ApplicationContext private val context: Context,
+class LiveCallAudio(
+    private val context: Context,
     private val okHttpClientProvider: SuspendProvider<OkHttpClient>,
+    private val ioDispatcher: CoroutineDispatcher,
 ) {
+    @Inject
+    internal constructor(
+        @ApplicationContext context: Context,
+        okHttpClientProvider: SuspendProvider<OkHttpClient>,
+    ) : this(context, okHttpClientProvider, Dispatchers.IO)
+
     /**
      * Runs [block] with the device in the audio mode of a voice call, which the echo cancellation
      * needs.
@@ -122,7 +130,7 @@ class LiveCallAudio @Inject constructor(
                     call.cancel()
                 }
             }
-            withContext(Dispatchers.IO) { call.playResponse() }
+            withContext(ioDispatcher) { call.playResponse() }
             cancelCall.cancel()
         }
     }
@@ -159,17 +167,16 @@ class LiveCallAudio @Inject constructor(
     }
 
     private fun createAudioTrack(format: WavFormat): AudioTrack {
-        if (format.bitsPerSample != PCM_16_BITS) {
-            throw IOException("Cannot play ${format.bitsPerSample} bit audio")
-        }
         val channelMask = when (format.channels) {
             1 -> AudioFormat.CHANNEL_OUT_MONO
             2 -> AudioFormat.CHANNEL_OUT_STEREO
-            else -> throw IOException("Cannot play audio with ${format.channels} channels")
+            else -> null
         }
         val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val minBufferSize = AudioTrack.getMinBufferSize(format.sampleRate, channelMask, encoding)
-        if (minBufferSize <= 0) throw IOException("Cannot play audio as $format")
+        val minBufferSize = channelMask?.let { AudioTrack.getMinBufferSize(format.sampleRate, it, encoding) } ?: 0
+        if (format.bitsPerSample != PCM_16_BITS || channelMask == null || minBufferSize <= 0) {
+            throw IOException("Cannot play audio as $format")
+        }
         return AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -191,8 +198,7 @@ class LiveCallAudio @Inject constructor(
 }
 
 /** Bytes of whole frames that hold [duration] of audio. */
-private fun WavFormat.bytesFor(duration: Duration): Int =
-    (sampleRate * duration.inWholeMilliseconds / 1000).toInt() * bytesPerFrame
+private fun WavFormat.bytesFor(duration: Duration): Int = (sampleRate * (duration / 1.seconds)).toInt() * bytesPerFrame
 
 private fun createEchoCanceler(audioSessionId: Int): AcousticEchoCanceler? {
     if (!AcousticEchoCanceler.isAvailable()) {
