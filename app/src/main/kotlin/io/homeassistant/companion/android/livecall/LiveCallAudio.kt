@@ -110,7 +110,9 @@ class LiveCallAudio @Inject constructor(
      * @throws IOException when the stream cannot be read or is not PCM audio that can be played
      */
     suspend fun play(url: URL) {
-        val call = okHttpClientProvider().forEndlessStream(PLAYBACK_READ_TIMEOUT).newCall(Request.Builder().url(url).build())
+        val call = okHttpClientProvider().forEndlessStream(
+            PLAYBACK_READ_TIMEOUT,
+        ).newCall(Request.Builder().url(url).build())
         coroutineScope {
             // A blocked read only ends when the call is cancelled
             val cancelCall = launch {

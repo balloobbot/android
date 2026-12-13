@@ -42,7 +42,11 @@ internal class LiveCallViewModel @Inject constructor(private val manager: LiveCa
 
     val uiState: StateFlow<LiveCallUiState> = manager.state
         .map { it.toUiState() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT.inWholeMilliseconds), manager.state.value.toUiState())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT.inWholeMilliseconds),
+            manager.state.value.toUiState(),
+        )
 
     private val closeChannel = Channel<Unit>(Channel.BUFFERED)
 

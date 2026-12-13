@@ -6,8 +6,7 @@ import org.junit.jupiter.api.Test
 
 class LiveCallTranscriptTest {
 
-    private fun transcriptOf(vararg deltas: AssistChatLogDelta): List<LiveCallTranscriptMessage> =
-        deltas.fold(LiveCallTranscript()) { transcript, delta -> transcript + delta }.messages
+    private fun transcriptOf(vararg deltas: AssistChatLogDelta): List<LiveCallTranscriptMessage> = deltas.fold(LiveCallTranscript()) { transcript, delta -> transcript + delta }.messages
 
     @Test
     fun `Given deltas with and without role When applied Then a role starts a message and the rest continues it`() {
