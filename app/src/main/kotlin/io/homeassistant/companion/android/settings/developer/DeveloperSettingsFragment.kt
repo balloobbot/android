@@ -16,6 +16,7 @@ import io.homeassistant.companion.android.BuildConfig
 import io.homeassistant.companion.android.R
 import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.data.servers.ServerManager
+import io.homeassistant.companion.android.livecall.LiveCallDebugFragment
 import io.homeassistant.companion.android.settings.developer.location.LocationTrackingFragment
 import io.homeassistant.companion.android.settings.log.LogFragment
 import io.homeassistant.companion.android.settings.server.ServerChooserFragment
@@ -91,6 +92,14 @@ class DeveloperSettingsFragment :
                 }
                 return@setOnPreferenceClickListener true
             }
+        }
+
+        findPreference<Preference>("live_call_debug")?.setOnPreferenceClickListener {
+            parentFragmentManager.commit {
+                replace(R.id.content, LiveCallDebugFragment::class.java, null)
+                addToBackStack(getString(commonR.string.live_call_debug))
+            }
+            return@setOnPreferenceClickListener true
         }
 
         findPreference<Preference>("webview_clear_cache")?.let {
