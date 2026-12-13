@@ -103,7 +103,7 @@ class VoiceRecordingException(message: String) : Exception(message)
  * [VoiceRecordingException]. Collecting again retries with a new [AudioRecord].
  */
 class VoiceAudioRecorder(
-    private val audioRecordFactory: () -> AudioRecord = ::createVoiceAudioRecord,
+    private val audioRecordFactory: () -> AudioRecord = { createVoiceAudioRecord() },
     private val recorderDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sharingScope: CoroutineScope = CoroutineScope(Job() + recorderDispatcher),
 ) {
@@ -246,12 +246,14 @@ private class RecordingSession {
  * documentation to work on all devices. The caller is responsible for downsampling
  * the 44.1kHz audio to 16kHz before passing it to consumers.
  *
+ * @param audioSource the [AudioSource] to record from. A call uses
+ * [AudioSource.VOICE_COMMUNICATION], which removes the echo of the speaker when the device can.
  * @see [AudioRecord](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r4:frameworks/base/media/java/android/media/AudioRecord.java;l=309)
  */
 @SuppressLint("MissingPermission")
-private fun createVoiceAudioRecord(): AudioRecord {
+fun createVoiceAudioRecord(audioSource: Int = VOICE_AUDIO_SOURCE): AudioRecord {
     try {
-        val recorder = createAudioRecord(sampleRate = VOICE_SAMPLE_RATE, chunkSize = READ_CHUNK_SIZE)
+        val recorder = createAudioRecord(audioSource, sampleRate = VOICE_SAMPLE_RATE, chunkSize = READ_CHUNK_SIZE)
         if (recorder.state == AudioRecord.STATE_INITIALIZED) return recorder
         Timber.w(
             "AudioRecord at ${VOICE_SAMPLE_RATE}Hz failed to initialize current state ${recorder.state}, falling back to ${FALLBACK_SAMPLE_RATE}Hz",
@@ -261,15 +263,15 @@ private fun createVoiceAudioRecord(): AudioRecord {
         Timber.w(e, "AudioRecord does not support sample rate ${VOICE_SAMPLE_RATE}Hz")
     }
 
-    return createAudioRecord(sampleRate = FALLBACK_SAMPLE_RATE, chunkSize = FALLBACK_READ_CHUNK_SIZE)
+    return createAudioRecord(audioSource, sampleRate = FALLBACK_SAMPLE_RATE, chunkSize = FALLBACK_READ_CHUNK_SIZE)
 }
 
 @SuppressLint("MissingPermission")
-private fun createAudioRecord(sampleRate: Int, chunkSize: Int): AudioRecord {
+private fun createAudioRecord(audioSource: Int, sampleRate: Int, chunkSize: Int): AudioRecord {
     val minBuffer = AudioRecord.getMinBufferSize(sampleRate, VOICE_CHANNEL_CONFIG, VOICE_AUDIO_FORMAT)
     val adjustedBufferSize = maxOf(minBuffer, chunkSize * 4)
     return AudioRecord(
-        VOICE_AUDIO_SOURCE,
+        audioSource,
         sampleRate,
         VOICE_CHANNEL_CONFIG,
         VOICE_AUDIO_FORMAT,
