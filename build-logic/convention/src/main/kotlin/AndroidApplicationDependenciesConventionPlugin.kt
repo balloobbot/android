@@ -83,6 +83,7 @@ class AndroidApplicationDependenciesConventionPlugin : Plugin<Project> {
                     "implementation"(libs.navigation.compose)
                     "implementation"(libs.core.remoteviews)
                     "implementation"(libs.core.splashscreen)
+                    "implementation"(libs.core.telecom)
                     "implementation"(libs.core.ktx)
                     "implementation"(libs.accompanist.permissions)
                     "implementation"(libs.androidx.hilt.navigation.compose)
