@@ -136,6 +136,7 @@ private class CallControl(private val scope: CallControlScope, private val audio
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.O)
 private fun CallEndpointCompat.toAudioOutput(): LiveCallAudioOutput = LiveCallAudioOutput(
     id = identifier.toString(),
     type = when (type) {
