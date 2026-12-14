@@ -42,6 +42,9 @@ class LiveCallService : LifecycleService() {
     @Inject
     lateinit var notifications: LiveCallNotifications
 
+    @Inject
+    lateinit var proximity: LiveCallProximity
+
     private var callJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,10 +73,12 @@ class LiveCallService : LifecycleService() {
         val stateJob = lifecycleScope.launch {
             manager.state.collect { state -> manager.caller.value?.let { showState(state, it) } }
         }
+        val proximityJob = lifecycleScope.launch { proximity.holdDuringCall(manager.state, manager.audioState) }
         try {
             manager.runCall(request)
         } finally {
             stateJob.cancel()
+            proximityJob.cancel()
             stop()
         }
     }
