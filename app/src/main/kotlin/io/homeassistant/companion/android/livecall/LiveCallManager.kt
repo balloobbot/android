@@ -17,9 +17,16 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +83,9 @@ class LiveCallManager(
 
     private val activeCall = AtomicReference<ActiveCall?>()
 
+    /** Lives as long as the app, like this manager. [runCall] waits for its call and cancels it. */
+    private val callScope = CoroutineScope(SupervisorJob())
+
     /** Whether the device can show a live call. */
     val isSupported: Boolean
         @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.O)
@@ -131,11 +141,24 @@ class LiveCallManager(
      * [LiveCallService].
      */
     @RequiresApi(Build.VERSION_CODES.O)
-    internal suspend fun runCall(request: LiveCallRequest) = withContext(callContext) {
+    internal suspend fun runCall(request: LiveCallRequest) {
+        // The Telecom library and the system keep the context of the call for a time after the call
+        // ended. In a scope of its own, that context does not hold the caller, which is a service
+        // that is destroyed by then.
+        val call = callScope.async(currentCoroutineContext().minusKey(Job) + callContext) { runCallToEnd(request) }
+        try {
+            call.await()
+        } finally {
+            withContext(NonCancellable) { call.cancelAndJoin() }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private suspend fun runCallToEnd(request: LiveCallRequest) {
         val call = ActiveCall()
         if (!activeCall.compareAndSet(null, call)) {
             Timber.w("Ignoring a live call, there is one already")
-            return@withContext
+            return
         }
         var reason: LiveCallEndReason = LiveCallEndReason.Error(message = null)
         try {

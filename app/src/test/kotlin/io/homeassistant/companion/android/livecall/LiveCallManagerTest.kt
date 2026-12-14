@@ -17,6 +17,7 @@ import io.mockk.verify
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -274,6 +275,21 @@ class LiveCallManagerTest {
 
         assertEquals(LiveCallState.Ringing, manager.state.value)
         assertFalse(manager.reportIncomingCall(request))
+        manager.hangUp()
+    }
+
+    @Test
+    fun `Given a ringing call When the caller of the call is cancelled Then the call ends and a new call can ring`() = runTest {
+        val caller = launch { manager.runCall(request) }
+        runCurrent()
+        assertEquals(LiveCallState.Ringing, manager.state.value)
+
+        caller.cancelAndJoin()
+
+        assertTrue(manager.state.value is LiveCallState.Ended)
+        launch { manager.runCall(request) }
+        runCurrent()
+        assertEquals(LiveCallState.Ringing, manager.state.value)
         manager.hangUp()
     }
 
