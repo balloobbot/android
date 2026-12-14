@@ -54,7 +54,12 @@ internal class LiveCallDebugViewModel @Inject constructor(
     fun startCall(pipeline: LiveCallPipeline) {
         val serverId = (uiState.value as? LiveCallDebugUiState.Ready)?.serverId ?: return
         manager.reportIncomingCall(
-            LiveCallRequest(serverId = serverId, pipelineId = pipeline.id, startMessage = DEBUG_START_MESSAGE),
+            LiveCallRequest(
+                serverId = serverId,
+                pipelineId = pipeline.id,
+                startMessage = DEBUG_START_MESSAGE,
+                callerName = pipeline.name,
+            ),
         )
     }
 

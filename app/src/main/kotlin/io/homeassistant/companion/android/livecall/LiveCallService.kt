@@ -24,6 +24,7 @@ private const val ACTION_HANG_UP = "io.homeassistant.companion.android.livecall.
 private const val EXTRA_SERVER_ID = "server_id"
 private const val EXTRA_PIPELINE_ID = "pipeline_id"
 private const val EXTRA_START_MESSAGE = "start_message"
+private const val EXTRA_CALLER_NAME = "caller_name"
 
 private const val NOTIFICATION_ID = 0x4C435631
 
@@ -51,9 +52,10 @@ class LiveCallService : LifecycleService() {
                 // A service that was started as a foreground service must always show a notification
                 if (callJob?.isActive == true) {
                     Timber.w("Ignoring a live call, there is one already")
-                    showState(manager.state.value)
+                    showState(manager.state.value, manager.caller.value ?: liveCallCaller(request))
                 } else {
-                    showState(LiveCallState.Ringing)
+                    // The manager adds the location when it has the server
+                    showState(LiveCallState.Ringing, liveCallCaller(request))
                     if (request != null) callJob = lifecycleScope.launch { holdCall(request) }
                 }
             }
@@ -65,7 +67,9 @@ class LiveCallService : LifecycleService() {
     }
 
     private suspend fun holdCall(request: LiveCallRequest) {
-        val stateJob = lifecycleScope.launch { manager.state.collect(::showState) }
+        val stateJob = lifecycleScope.launch {
+            manager.state.collect { state -> manager.caller.value?.let { showState(state, it) } }
+        }
         try {
             manager.runCall(request)
         } finally {
@@ -74,16 +78,16 @@ class LiveCallService : LifecycleService() {
         }
     }
 
-    /** Shows the notification for [state]. The state of a call that ended has none. */
-    private fun showState(state: LiveCallState) {
+    /** Shows the notification for [state] of the call from [caller]. The state of a call that ended has none. */
+    private fun showState(state: LiveCallState, caller: LiveCallCaller) {
         when (state) {
-            LiveCallState.Ringing -> startForeground(notifications.incomingCall(), withMicrophone = false)
+            LiveCallState.Ringing -> startForeground(notifications.incomingCall(caller), withMicrophone = false)
 
             LiveCallState.Connecting ->
-                startForeground(notifications.ongoingCall(startedAt = null), withMicrophone = true)
+                startForeground(notifications.ongoingCall(caller, startedAt = null), withMicrophone = true)
 
             is LiveCallState.InCall ->
-                startForeground(notifications.ongoingCall(state.startedAt), withMicrophone = true)
+                startForeground(notifications.ongoingCall(caller, state.startedAt), withMicrophone = true)
 
             LiveCallState.Idle,
             is LiveCallState.Ended,
@@ -118,6 +122,7 @@ class LiveCallService : LifecycleService() {
                 .putExtra(EXTRA_SERVER_ID, request.serverId)
                 .putExtra(EXTRA_PIPELINE_ID, request.pipelineId)
                 .putExtra(EXTRA_START_MESSAGE, request.startMessage)
+                .putExtra(EXTRA_CALLER_NAME, request.callerName)
 
         // Plain extras, so that a test can start a call with adb
         private fun Intent.toRequest(): LiveCallRequest? {
@@ -127,6 +132,7 @@ class LiveCallService : LifecycleService() {
                 serverId = getIntExtra(EXTRA_SERVER_ID, 0),
                 pipelineId = pipelineId,
                 startMessage = getStringExtra(EXTRA_START_MESSAGE),
+                callerName = getStringExtra(EXTRA_CALLER_NAME),
             )
         }
 

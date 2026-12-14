@@ -58,12 +58,14 @@ internal sealed interface LiveCallOutputControl {
 
 /**
  * @property messages what was said in the call, oldest first, without messages that have no text
+ * @property caller who calls, `null` when the app had no call yet
  */
 internal data class LiveCallUiState(
     val status: LiveCallStatus,
     val messages: List<LiveCallTranscriptMessage> = emptyList(),
     val muted: Boolean = false,
     val outputControl: LiveCallOutputControl = LiveCallOutputControl.SpeakerToggle(speakerOn = false, enabled = false),
+    val caller: LiveCallCaller? = null,
 )
 
 @HiltViewModel
@@ -88,12 +90,12 @@ internal class LiveCallViewModel @Inject constructor(private val manager: LiveCa
         }
 
     val uiState: StateFlow<LiveCallUiState> =
-        combine(manager.state, manager.audioState, callDuration) { state, audio, duration ->
-            state.toUiState(audio, duration)
+        combine(manager.state, manager.caller, manager.audioState, callDuration) { state, caller, audio, duration ->
+            state.toUiState(audio, duration).copy(caller = caller)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT.inWholeMilliseconds),
-            manager.state.value.toUiState(manager.audioState.value, Duration.ZERO),
+            manager.state.value.toUiState(manager.audioState.value, Duration.ZERO).copy(caller = manager.caller.value),
         )
 
     private val closeChannel = Channel<Unit>(Channel.BUFFERED)

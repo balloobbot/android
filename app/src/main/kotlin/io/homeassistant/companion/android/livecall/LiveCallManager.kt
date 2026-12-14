@@ -7,7 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.telecom.CallException
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.homeassistant.companion.android.common.R as commonR
+import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.util.SdkVersion
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -45,6 +45,7 @@ class LiveCallManager(
     private val session: LiveCallSession,
     // A provider, because the Telecom API of the app needs Android 8
     private val telecom: Provider<LiveCallTelecom>,
+    private val serverManager: ServerManager,
     private val clock: Clock,
     // The audio of the call goes through this context, so it stays off the main thread
     private val callContext: CoroutineContext,
@@ -54,13 +55,19 @@ class LiveCallManager(
         @ApplicationContext context: Context,
         session: LiveCallSession,
         telecom: Provider<LiveCallTelecom>,
+        serverManager: ServerManager,
         clock: Clock,
-    ) : this(context, session, telecom, clock, Dispatchers.Default)
+    ) : this(context, session, telecom, serverManager, clock, Dispatchers.Default)
 
     private val _state = MutableStateFlow<LiveCallState>(LiveCallState.Idle)
 
     /** State of the current call, or of the last one when it ended. */
     val state: StateFlow<LiveCallState> = _state.asStateFlow()
+
+    private val _caller = MutableStateFlow<LiveCallCaller?>(null)
+
+    /** Who calls in the current call, or called in the last one. `null` before the first call. */
+    val caller: StateFlow<LiveCallCaller?> = _caller.asStateFlow()
 
     private val _audioState = MutableStateFlow(LiveCallAudioState())
 
@@ -130,10 +137,15 @@ class LiveCallManager(
             Timber.w("Ignoring a live call, there is one already")
             return@withContext
         }
-        _state.value = LiveCallState.Ringing
         var reason: LiveCallEndReason = LiveCallEndReason.Error(message = null)
         try {
-            reason = holdCall(request, call)
+            val caller = context.liveCallCaller(
+                request = request,
+                location = serverManager.getServer(request.serverId)?.friendlyName,
+            )
+            _caller.value = caller
+            _state.value = LiveCallState.Ringing
+            reason = holdCall(request, caller, call)
         } catch (e: CallException) {
             Timber.e(e, "The system refused the live call")
             reason = LiveCallEndReason.Error(e.message)
@@ -150,10 +162,14 @@ class LiveCallManager(
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
-    private suspend fun holdCall(request: LiveCallRequest, call: ActiveCall): LiveCallEndReason {
+    private suspend fun holdCall(
+        request: LiveCallRequest,
+        caller: LiveCallCaller,
+        call: ActiveCall,
+    ): LiveCallEndReason {
         var reason: LiveCallEndReason = LiveCallEndReason.Error(message = null)
         telecom.get().holdIncomingCall(
-            callerName = context.getString(commonR.string.app_name),
+            callerName = caller.name,
             onAnswered = { call.answer.complete(Answer.BySystem) },
             onHangUp = { hangUp() },
         ) {

@@ -28,8 +28,10 @@ class LiveCallViewModelTest {
 
     private val state = MutableStateFlow<LiveCallState>(LiveCallState.Ringing)
     private val audioState = MutableStateFlow(LiveCallAudioState())
+    private val caller = MutableStateFlow<LiveCallCaller?>(null)
     private val manager: LiveCallManager = mockk(relaxed = true) {
         every { state } returns this@LiveCallViewModelTest.state
+        every { caller } returns this@LiveCallViewModelTest.caller
         every { audioState } returns this@LiveCallViewModelTest.audioState
     }
     private val clock = FakeClock()
@@ -60,6 +62,17 @@ class LiveCallViewModelTest {
                 LiveCallUiState(LiveCallStatus.Ended(LiveCallEndReason.HungUpByHomeAssistant), messages),
                 awaitItem(),
             )
+        }
+    }
+
+    @Test
+    fun `Given a call from a named assistant When the screen shows it Then it has the caller`() = runTest {
+        val agent = LiveCallCaller(name = "Agent Smith", location = "Home")
+        caller.value = agent
+        val viewModel = LiveCallViewModel(manager, clock)
+
+        viewModel.uiState.test {
+            assertEquals(LiveCallUiState(LiveCallStatus.Ringing, caller = agent), awaitItem())
         }
     }
 

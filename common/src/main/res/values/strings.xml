@@ -1620,7 +1620,6 @@
     <string name="live_call_answer">Answer</string>
     <string name="live_call_decline">Decline</string>
     <string name="live_call_hang_up">Hang up</string>
-    <string name="live_call_voice_call">Home Assistant voice call</string>
     <string name="live_call_mute">Mute</string>
     <string name="live_call_speaker">Speaker</string>
     <string name="live_call_earpiece">Phone</string>

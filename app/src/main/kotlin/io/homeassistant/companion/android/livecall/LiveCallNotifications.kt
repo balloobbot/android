@@ -12,7 +12,9 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.graphics.drawable.IconCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.homeassistant.companion.android.R
 import io.homeassistant.companion.android.common.R as commonR
 import javax.inject.Inject
 import kotlin.time.Instant
@@ -28,25 +30,26 @@ private const val REQUEST_HANG_UP = 2
 @RequiresApi(Build.VERSION_CODES.O)
 class LiveCallNotifications @Inject constructor(@ApplicationContext private val context: Context) {
 
-    private val caller: Person
-        get() = Person.Builder()
-            .setName(context.getString(commonR.string.app_name))
-            .setImportant(true)
-            .build()
+    private fun person(caller: LiveCallCaller): Person = Person.Builder()
+        .setName(caller.name)
+        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+        .setImportant(true)
+        .build()
 
-    /** The call rings: the notification has the ringtone, and answer and decline actions. */
-    fun incomingCall(): Notification {
+    /** The call from [caller] rings: the notification has the ringtone, and answer and decline actions. */
+    fun incomingCall(caller: LiveCallCaller): Notification {
         createChannels()
         return NotificationCompat.Builder(context, CHANNEL_INCOMING)
             .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
-                    caller,
+                    person(caller),
                     hangUpIntent(),
                     activityIntent(REQUEST_ANSWER, LiveCallActivity.newAnswerIntent(context)),
                 ),
             )
             .setContentText(context.getString(commonR.string.live_call_incoming))
+            .setSubText(caller.location)
             .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
             // Shows the call screen when the device is locked
             .setFullScreenIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)), true)
@@ -59,16 +62,17 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
     }
 
     /**
-     * The call is answered: the notification has a hang up action.
+     * The call from [caller] is answered: the notification has a hang up action.
      *
      * @param startedAt the start of the call for the duration timer, null while the call connects
      */
-    fun ongoingCall(startedAt: Instant?): Notification {
+    fun ongoingCall(caller: LiveCallCaller, startedAt: Instant?): Notification {
         createChannels()
         return NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
-            .setStyle(NotificationCompat.CallStyle.forOngoingCall(caller, hangUpIntent()))
+            .setStyle(NotificationCompat.CallStyle.forOngoingCall(person(caller), hangUpIntent()))
             .setContentText(context.getString(commonR.string.live_call_ongoing))
+            .setSubText(caller.location)
             .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)

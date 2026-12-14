@@ -1,5 +1,7 @@
 package io.homeassistant.companion.android.livecall
 
+import android.content.Context
+import io.homeassistant.companion.android.common.R as commonR
 import kotlin.time.Instant
 
 /**
@@ -8,8 +10,28 @@ import kotlin.time.Instant
  * @property serverId the server that holds the live pipeline
  * @property pipelineId a pipeline that supports live runs
  * @property startMessage what Home Assistant says first when the user answers
+ * @property callerName the name of the assistant that calls, `null` to show the name of the app
  */
-data class LiveCallRequest(val serverId: Int, val pipelineId: String, val startMessage: String?)
+data class LiveCallRequest(
+    val serverId: Int,
+    val pipelineId: String,
+    val startMessage: String?,
+    val callerName: String? = null,
+)
+
+/**
+ * Who calls, as the call screen, the notification and the system show it.
+ *
+ * @property location the name of the server of the call, `null` when it is not known
+ */
+data class LiveCallCaller(val name: String, val location: String?)
+
+/** @return the caller of [request]. A request without a caller name shows the name of the app. */
+internal fun Context.liveCallCaller(request: LiveCallRequest?, location: String? = null): LiveCallCaller =
+    LiveCallCaller(
+        name = request?.callerName?.takeIf { it.isNotBlank() } ?: getString(commonR.string.app_name),
+        location = location,
+    )
 
 /** State of the live call of the app. The app has at most one call. */
 sealed interface LiveCallState {

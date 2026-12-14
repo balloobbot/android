@@ -1,21 +1,19 @@
 package io.homeassistant.companion.android.livecall
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,15 +21,13 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.timoptr.mdiicons.Mdi
-import io.github.timoptr.mdiicons.generated.HomeAssistant
-import io.github.timoptr.mdiicons.rememberImageVector
+import io.homeassistant.companion.android.R
 import io.homeassistant.companion.android.common.R as commonR
 import io.homeassistant.companion.android.common.compose.theme.HADimens
 import io.homeassistant.companion.android.common.compose.theme.HATextStyle
@@ -39,7 +35,7 @@ import io.homeassistant.companion.android.common.compose.theme.HAThemeForPreview
 import io.homeassistant.companion.android.common.compose.theme.LocalHAColorScheme
 import kotlin.time.Duration.Companion.seconds
 
-private val AVATAR_SIZE = 120.dp
+private val WORDMARK_HEIGHT = 24.dp
 
 /** What the user can do on the call screen. */
 internal data class LiveCallActions(
@@ -76,19 +72,22 @@ internal fun LiveCallContent(uiState: LiveCallUiState, actions: LiveCallActions,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HADimens.SPACE4),
     ) {
+        Image(
+            painter = painterResource(R.drawable.home_assistant_wordmark),
+            contentDescription = stringResource(commonR.string.app_name),
+            modifier = Modifier.height(WORDMARK_HEIGHT),
+        )
         Text(
-            text = stringResource(commonR.string.app_name),
+            text = uiState.caller?.name ?: stringResource(commonR.string.app_name),
             style = HATextStyle.Headline,
             modifier = Modifier.padding(top = HADimens.SPACE8),
         )
-        Text(
-            text = statusText(uiState.status),
-            style = HATextStyle.Body,
-            color = LocalHAColorScheme.current.colorTextSecondary,
-        )
+        listOfNotNull(uiState.caller?.location, statusText(uiState.status)).forEach { line ->
+            Text(text = line, style = HATextStyle.Body, color = LocalHAColorScheme.current.colorTextSecondary)
+        }
         when (uiState.status) {
             LiveCallStatus.Ringing -> {
-                CallerAvatar()
+                Spacer(modifier = Modifier.weight(1f))
                 RingingActions(onDecline = actions.onHangUp, onAnswer = actions.onAnswer)
             }
 
@@ -106,12 +105,13 @@ internal fun LiveCallContent(uiState: LiveCallUiState, actions: LiveCallActions,
     }
 }
 
+/** @return the line for [status] under the caller, `null` when the screen itself shows the status */
 @Composable
 @ReadOnlyComposable
-private fun statusText(status: LiveCallStatus): String = when (status) {
-    LiveCallStatus.NoCall -> ""
-
-    LiveCallStatus.Ringing -> stringResource(commonR.string.live_call_voice_call)
+private fun statusText(status: LiveCallStatus): String? = when (status) {
+    LiveCallStatus.NoCall,
+    LiveCallStatus.Ringing,
+    -> null
 
     LiveCallStatus.Connecting -> stringResource(commonR.string.live_call_connecting)
 
@@ -131,26 +131,6 @@ private fun statusText(status: LiveCallStatus): String = when (status) {
         is LiveCallEndReason.Error -> reason.message?.let {
             stringResource(commonR.string.live_call_failed_with_message, it)
         } ?: stringResource(commonR.string.live_call_failed)
-    }
-}
-
-@Composable
-private fun ColumnScope.CallerAvatar() {
-    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .size(AVATAR_SIZE)
-                .clip(CircleShape)
-                .background(LocalHAColorScheme.current.colorFillPrimaryLoudResting),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Mdi.HomeAssistant.rememberImageVector(),
-                contentDescription = null,
-                tint = LocalHAColorScheme.current.colorOnPrimaryLoud,
-                modifier = Modifier.size(AVATAR_SIZE / 2),
-            )
-        }
     }
 }
 
@@ -183,12 +163,16 @@ private fun Transcript(messages: List<LiveCallTranscriptMessage>, modifier: Modi
 }
 
 private val previewActions = LiveCallActions({}, {}, {}, {}, {})
+private val previewCaller = LiveCallCaller(name = "Agent Smith", location = "Home")
 
 @Preview
 @Composable
 private fun LiveCallRingingPreview() {
     HAThemeForPreview {
-        LiveCallContent(uiState = LiveCallUiState(LiveCallStatus.Ringing), actions = previewActions)
+        LiveCallContent(
+            uiState = LiveCallUiState(LiveCallStatus.Ringing, caller = previewCaller),
+            actions = previewActions,
+        )
     }
 }
 
@@ -199,6 +183,7 @@ private fun LiveCallInCallPreview() {
         LiveCallContent(
             uiState = LiveCallUiState(
                 status = LiveCallStatus.InCall(duration = 83.seconds),
+                caller = previewCaller,
                 messages = listOf(
                     LiveCallTranscriptMessage(LiveCallSpeaker.HomeAssistant, "You left the garage door open."),
                     LiveCallTranscriptMessage(LiveCallSpeaker.User, "Please close it."),

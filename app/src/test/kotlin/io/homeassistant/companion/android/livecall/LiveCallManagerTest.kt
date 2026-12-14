@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.telecom.CallException
 import app.cash.turbine.test
+import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistChatLogDelta
 import io.homeassistant.companion.android.common.util.SdkVersion
 import io.homeassistant.companion.android.testing.unit.FakeClock
@@ -52,13 +53,17 @@ class LiveCallManagerTest {
     private val systemAnswers = slot<() -> Unit>()
     private val systemHangsUp = slot<() -> Unit>()
 
-    private val manager = LiveCallManager(context, session, { telecom }, clock, EmptyCoroutineContext)
+    private val serverManager: ServerManager = mockk {
+        coEvery { getServer(1) } returns mockk { every { friendlyName } returns "Home" }
+    }
+
+    private val manager = LiveCallManager(context, session, { telecom }, serverManager, clock, EmptyCoroutineContext)
 
     @BeforeEach
     fun setUp() {
         SdkVersion.sdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM
         coEvery {
-            telecom.holdIncomingCall("Home Assistant", capture(systemAnswers), capture(systemHangsUp), any())
+            telecom.holdIncomingCall(any(), capture(systemAnswers), capture(systemHangsUp), any())
         } coAnswers {
             arg<suspend LiveCallControl.() -> Unit>(3).invoke(control)
         }
@@ -95,6 +100,28 @@ class LiveCallManagerTest {
         }
         coVerify(exactly = 1) { control.answer() }
         coVerify(exactly = 1) { control.disconnect(LiveCallEndReason.HungUpByUser) }
+    }
+
+    @Test
+    fun `Given a request with a caller name When the call rings Then the caller has the name and the server name`() = runTest {
+        launch { manager.runCall(request.copy(callerName = "Agent Smith")) }
+        runCurrent()
+
+        assertEquals(LiveCallCaller(name = "Agent Smith", location = "Home"), manager.caller.value)
+        coVerify(exactly = 1) { telecom.holdIncomingCall("Agent Smith", any(), any(), any()) }
+        manager.hangUp()
+    }
+
+    @Test
+    fun `Given a request without a caller name When the call rings Then the caller has the name of the app`() = runTest {
+        coEvery { serverManager.getServer(1) } returns null
+
+        launch { manager.runCall(request.copy(callerName = " ")) }
+        runCurrent()
+
+        assertEquals(LiveCallCaller(name = "Home Assistant", location = null), manager.caller.value)
+        coVerify(exactly = 1) { telecom.holdIncomingCall("Home Assistant", any(), any(), any()) }
+        manager.hangUp()
     }
 
     @Test
