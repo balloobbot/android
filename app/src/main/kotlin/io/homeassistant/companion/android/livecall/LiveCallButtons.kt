@@ -229,8 +229,11 @@ private fun ToggleButton(
             modifier = Modifier.size(TOGGLE_BUTTON_SIZE),
             enabled = enabled,
             colors = IconButtonDefaults.filledIconToggleButtonColors(
-                containerColor = LocalHAColorScheme.current.colorFillNeutralNormalResting,
-                contentColor = LocalHAColorScheme.current.colorOnNeutralNormal,
+                // The loud and the disabled fills show on the surface in the light and the dark theme
+                containerColor = LocalHAColorScheme.current.colorFillNeutralLoudResting,
+                contentColor = LocalHAColorScheme.current.colorOnNeutralLoud,
+                disabledContainerColor = LocalHAColorScheme.current.colorFillDisabledNormalResting,
+                disabledContentColor = LocalHAColorScheme.current.colorOnDisabledNormal,
                 checkedContainerColor = LocalHAColorScheme.current.colorFillPrimaryLoudResting,
                 checkedContentColor = LocalHAColorScheme.current.colorOnPrimaryLoud,
             ),

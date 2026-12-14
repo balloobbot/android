@@ -4,20 +4,29 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.homeassistant.companion.android.R
 import io.homeassistant.companion.android.common.R as commonR
 import javax.inject.Inject
 import kotlin.time.Instant
+
+/** Size in pixels of the avatar bitmap, and the space around the logo that keeps it inside a round mask. */
+private const val LOGO_ICON_SIZE = 256
+private const val LOGO_ICON_INSET = 72
 
 private const val CHANNEL_INCOMING = "live_call_incoming"
 private const val CHANNEL_ONGOING = "live_call_ongoing"
@@ -32,9 +41,29 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
 
     private fun person(caller: LiveCallCaller): Person = Person.Builder()
         .setName(caller.name)
-        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+        .setIcon(logoIcon)
         .setImportant(true)
         .build()
+
+    /** The Home Assistant logo on white, with room around it for the mask of an avatar. */
+    private val logoIcon: IconCompat by lazy {
+        val bitmap = createBitmap(LOGO_ICON_SIZE, LOGO_ICON_SIZE)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        ContextCompat.getDrawable(context, R.drawable.app_icon_launch)?.run {
+            val end = LOGO_ICON_SIZE - LOGO_ICON_INSET
+            setBounds(LOGO_ICON_INSET, LOGO_ICON_INSET, end, end)
+            draw(canvas)
+        }
+        IconCompat.createWithAdaptiveBitmap(bitmap)
+    }
+
+    /** @return [status] for the text of the notification, with the location of [caller] when it is known */
+    private fun contentText(caller: LiveCallCaller, @StringRes status: Int): String {
+        val text = context.getString(status)
+        return caller.location?.let { context.getString(commonR.string.live_call_location_and_status, it, text) }
+            ?: text
+    }
 
     /** The call from [caller] rings: the notification has the ringtone, and answer and decline actions. */
     fun incomingCall(caller: LiveCallCaller): Notification {
@@ -48,8 +77,7 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
                     activityIntent(REQUEST_ANSWER, LiveCallActivity.newAnswerIntent(context)),
                 ),
             )
-            .setContentText(context.getString(commonR.string.live_call_incoming))
-            .setSubText(caller.location)
+            .setContentText(contentText(caller, commonR.string.live_call_incoming))
             .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
             // Shows the call screen when the device is locked
             .setFullScreenIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)), true)
@@ -71,8 +99,7 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
         return NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
             .setStyle(NotificationCompat.CallStyle.forOngoingCall(person(caller), hangUpIntent()))
-            .setContentText(context.getString(commonR.string.live_call_ongoing))
-            .setSubText(caller.location)
+            .setContentText(contentText(caller, commonR.string.live_call_ongoing))
             .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
