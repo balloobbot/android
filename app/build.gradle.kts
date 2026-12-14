@@ -30,6 +30,11 @@ android {
                 jniLibs {
                     useLegacyPackaging = true
                 }
+                // Android 17 cannot freeze a process that wrap.sh started, and then refuses it
+                // the microphone. Build with -PnoHwasan to test the microphone on such a device.
+                if (project.findProperty("noHwasan")?.toString()?.ifEmpty { "true" }?.toBoolean() == true) {
+                    resources.excludes += "lib/arm64-v8a/wrap.sh"
+                }
             }
         }
     }
