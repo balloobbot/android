@@ -10,7 +10,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,7 +21,9 @@ import timber.log.Timber
 
 private const val ACTION_INCOMING_CALL = "io.homeassistant.companion.android.livecall.INCOMING_CALL"
 private const val ACTION_HANG_UP = "io.homeassistant.companion.android.livecall.HANG_UP"
-private const val EXTRA_REQUEST = "request"
+private const val EXTRA_SERVER_ID = "server_id"
+private const val EXTRA_PIPELINE_ID = "pipeline_id"
+private const val EXTRA_START_MESSAGE = "start_message"
 
 private const val NOTIFICATION_ID = 0x4C435631
 
@@ -46,7 +47,7 @@ class LiveCallService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_INCOMING_CALL -> {
-                val request = IntentCompat.getParcelableExtra(intent, EXTRA_REQUEST, LiveCallRequest::class.java)
+                val request = intent.toRequest()
                 // A service that was started as a foreground service must always show a notification
                 if (callJob?.isActive == true) {
                     Timber.w("Ignoring a live call, there is one already")
@@ -112,7 +113,20 @@ class LiveCallService : LifecycleService() {
         fun newIncomingCallIntent(context: Context, request: LiveCallRequest): Intent =
             Intent(context, LiveCallService::class.java)
                 .setAction(ACTION_INCOMING_CALL)
-                .putExtra(EXTRA_REQUEST, request)
+                .putExtra(EXTRA_SERVER_ID, request.serverId)
+                .putExtra(EXTRA_PIPELINE_ID, request.pipelineId)
+                .putExtra(EXTRA_START_MESSAGE, request.startMessage)
+
+        // Plain extras, so that a test can start a call with adb
+        private fun Intent.toRequest(): LiveCallRequest? {
+            val pipelineId = getStringExtra(EXTRA_PIPELINE_ID)
+            if (pipelineId == null || !hasExtra(EXTRA_SERVER_ID)) return null
+            return LiveCallRequest(
+                serverId = getIntExtra(EXTRA_SERVER_ID, 0),
+                pipelineId = pipelineId,
+                startMessage = getStringExtra(EXTRA_START_MESSAGE),
+            )
+        }
 
         /** @return the Intent that declines the ringing call, or ends the call in progress */
         fun newHangUpIntent(context: Context): Intent =
