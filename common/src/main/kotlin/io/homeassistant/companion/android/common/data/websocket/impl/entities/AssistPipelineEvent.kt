@@ -44,6 +44,9 @@ object AssistPipelineRunEndReason {
     /** The conversation entity ended the live run. */
     const val HANG_UP = "hang_up"
 
+    /** Home Assistant ended the live run because nobody spoke. */
+    const val SILENCE = "silence"
+
     /** The client closed its audio. */
     const val CLOSED = "closed"
     const val ERROR = "error"

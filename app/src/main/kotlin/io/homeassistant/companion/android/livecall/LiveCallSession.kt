@@ -205,7 +205,11 @@ private data class StartedRun(val binaryHandlerId: Int, val audio: Job, val micr
 
 private fun AssistPipelineEvent.endReason(error: AssistPipelineError?): LiveCallEndReason =
     when ((data as? AssistPipelineRunEnd)?.reason) {
-        AssistPipelineRunEndReason.HANG_UP -> LiveCallEndReason.HungUpByHomeAssistant
+        AssistPipelineRunEndReason.ERROR -> LiveCallEndReason.Error(error?.message)
+
         AssistPipelineRunEndReason.CLOSED -> LiveCallEndReason.HungUpByUser
-        else -> LiveCallEndReason.Error(error?.message)
+
+        // Home Assistant ended the run. A newer server can have more reasons for that than
+        // AssistPipelineRunEndReason lists.
+        else -> LiveCallEndReason.HungUpByHomeAssistant
     }

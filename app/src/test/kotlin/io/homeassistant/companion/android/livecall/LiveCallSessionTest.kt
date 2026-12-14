@@ -38,6 +38,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 private const val SERVER_ID = 1
 private const val BINARY_HANDLER_ID = 7
@@ -168,6 +170,21 @@ class LiveCallSessionTest {
         runCurrent()
 
         sendRunEnd("hang_up")
+
+        assertEquals(LiveCallEndReason.HungUpByHomeAssistant, result.await())
+        assertFalse(microphoneOpen)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["silence", "a_reason_of_a_newer_server"])
+    fun `Given a started run When Home Assistant ends it for another reason Then the session ends as a hang up`(
+        reason: String,
+    ) = runTest {
+        val result = runSession()
+        sendRunStart()
+        runCurrent()
+
+        sendRunEnd(reason)
 
         assertEquals(LiveCallEndReason.HungUpByHomeAssistant, result.await())
         assertFalse(microphoneOpen)
