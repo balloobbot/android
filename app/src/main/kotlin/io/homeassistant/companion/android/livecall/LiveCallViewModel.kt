@@ -67,7 +67,7 @@ internal data class LiveCallUiState(
 )
 
 @HiltViewModel
-internal class LiveCallViewModel @Inject constructor(private val manager: LiveCallManager, private val clock: Clock) :
+internal class LiveCallViewModel @Inject constructor(private val manager: LiveCallManager, clock: Clock) :
     ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
