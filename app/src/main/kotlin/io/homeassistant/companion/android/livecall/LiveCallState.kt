@@ -1,7 +1,6 @@
 package io.homeassistant.companion.android.livecall
 
-import android.os.Parcelable
-import kotlinx.parcelize.Parcelize
+import kotlin.time.Instant
 
 /**
  * A call that Home Assistant asks the app to ring for.
@@ -10,8 +9,7 @@ import kotlinx.parcelize.Parcelize
  * @property pipelineId a pipeline that supports live runs
  * @property startMessage what Home Assistant says first when the user answers
  */
-@Parcelize
-data class LiveCallRequest(val serverId: Int, val pipelineId: String, val startMessage: String?) : Parcelable
+data class LiveCallRequest(val serverId: Int, val pipelineId: String, val startMessage: String?)
 
 /** State of the live call of the app. The app has at most one call. */
 sealed interface LiveCallState {
@@ -23,7 +21,9 @@ sealed interface LiveCallState {
     /** The user answered, the live run is not started yet. */
     data object Connecting : LiveCallState
 
-    data class InCall(val transcript: LiveCallTranscript = LiveCallTranscript()) : LiveCallState
+    /** @property startedAt when the live run started, the call duration counts from here */
+    data class InCall(val startedAt: Instant, val transcript: LiveCallTranscript = LiveCallTranscript()) :
+        LiveCallState
 
     data class Ended(val reason: LiveCallEndReason, val transcript: LiveCallTranscript = LiveCallTranscript()) :
         LiveCallState
@@ -46,3 +46,32 @@ sealed interface LiveCallEndReason {
     /** @property message the error of the server or of the audio of the phone, when there is one */
     data class Error(val message: String?) : LiveCallEndReason
 }
+
+/**
+ * A device that can play and record the audio of the call.
+ *
+ * @property id identifies the output for the system during one call
+ * @property name the name that the system gives, for Bluetooth the name of the device
+ */
+data class LiveCallAudioOutput(val id: String, val type: LiveCallAudioOutputType, val name: String)
+
+sealed interface LiveCallAudioOutputType {
+    data object Earpiece : LiveCallAudioOutputType
+    data object Speaker : LiveCallAudioOutputType
+    data object Bluetooth : LiveCallAudioOutputType
+    data object WiredHeadset : LiveCallAudioOutputType
+    data object Other : LiveCallAudioOutputType
+}
+
+/**
+ * Audio controls of the call, as the system reports them.
+ *
+ * @property muted Home Assistant gets silence instead of the microphone
+ * @property outputs the outputs that the user can select now
+ * @property output the output in use, `null` until the system reported one
+ */
+data class LiveCallAudioState(
+    val muted: Boolean = false,
+    val outputs: List<LiveCallAudioOutput> = emptyList(),
+    val output: LiveCallAudioOutput? = null,
+)

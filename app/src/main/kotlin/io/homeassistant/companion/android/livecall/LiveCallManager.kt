@@ -14,13 +14,17 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -41,6 +45,7 @@ class LiveCallManager(
     private val session: LiveCallSession,
     // A provider, because the Telecom API of the app needs Android 8
     private val telecom: Provider<LiveCallTelecom>,
+    private val clock: Clock,
     // The audio of the call goes through this context, so it stays off the main thread
     private val callContext: CoroutineContext,
 ) {
@@ -49,12 +54,18 @@ class LiveCallManager(
         @ApplicationContext context: Context,
         session: LiveCallSession,
         telecom: Provider<LiveCallTelecom>,
-    ) : this(context, session, telecom, Dispatchers.Default)
+        clock: Clock,
+    ) : this(context, session, telecom, clock, Dispatchers.Default)
 
     private val _state = MutableStateFlow<LiveCallState>(LiveCallState.Idle)
 
     /** State of the current call, or of the last one when it ended. */
     val state: StateFlow<LiveCallState> = _state.asStateFlow()
+
+    private val _audioState = MutableStateFlow(LiveCallAudioState())
+
+    /** Audio controls of the current call. */
+    val audioState: StateFlow<LiveCallAudioState> = _audioState.asStateFlow()
 
     private val activeCall = AtomicReference<ActiveCall?>()
 
@@ -93,6 +104,18 @@ class LiveCallManager(
         }
     }
 
+    /** Mutes or unmutes the microphone of the call. */
+    fun setMuted(muted: Boolean) {
+        val call = activeCall.get() ?: return
+        _audioState.update { it.copy(muted = muted) }
+        call.muteRequests.trySend(muted)
+    }
+
+    /** Moves the audio of the call to [output], one of the outputs in [audioState]. */
+    fun selectAudioOutput(output: LiveCallAudioOutput) {
+        activeCall.get()?.outputRequests?.trySend(output)
+    }
+
     /**
      * Holds the call for [request] from the first ring until it ended, and releases everything
      * that it used. Does nothing when there is a call already.
@@ -119,6 +142,7 @@ class LiveCallManager(
             reason = LiveCallEndReason.Error(e.message)
         } finally {
             activeCall.set(null)
+            _audioState.value = LiveCallAudioState()
             _state.update { state ->
                 LiveCallState.Ended(reason, (state as? LiveCallState.InCall)?.transcript ?: LiveCallTranscript())
             }
@@ -133,21 +157,40 @@ class LiveCallManager(
             onAnswered = { call.answer.complete(Answer.BySystem) },
             onHangUp = { hangUp() },
         ) {
-            reason = when (withTimeoutOrNull(RING_TIMEOUT) { call.answer.await() }) {
-                null -> LiveCallEndReason.Missed
+            val control = this
+            coroutineScope {
+                val audioControls = launch { holdAudioControls(control, call) }
+                try {
+                    reason = when (withTimeoutOrNull(RING_TIMEOUT) { call.answer.await() }) {
+                        null -> LiveCallEndReason.Missed
 
-                Answer.Declined -> LiveCallEndReason.Declined
+                        Answer.Declined -> LiveCallEndReason.Declined
 
-                Answer.ByUser -> {
-                    answer()
-                    runSession(request, call)
+                        Answer.ByUser -> {
+                            answer()
+                            runSession(request, call)
+                        }
+
+                        Answer.BySystem -> runSession(request, call)
+                    }
+                } finally {
+                    audioControls.cancel()
+                    // The mute of the microphone is a state of the device, it outlives the call
+                    if (_audioState.value.muted) control.setMuted(false)
                 }
-
-                Answer.BySystem -> runSession(request, call)
             }
             disconnect(reason)
         }
         return reason
+    }
+
+    /** Keeps [audioState] and the system in step, in both directions, until it is cancelled. */
+    private suspend fun holdAudioControls(control: LiveCallControl, call: ActiveCall): Unit = coroutineScope {
+        launch { control.muted.collect { muted -> _audioState.update { it.copy(muted = muted) } } }
+        launch { control.audioOutputs.collect { outputs -> _audioState.update { it.copy(outputs = outputs) } } }
+        launch { control.audioOutput.collect { output -> _audioState.update { it.copy(output = output) } } }
+        launch { for (muted in call.muteRequests) control.setMuted(muted) }
+        launch { for (output in call.outputRequests) control.selectAudioOutput(output) }
     }
 
     private suspend fun runSession(request: LiveCallRequest, call: ActiveCall): LiveCallEndReason {
@@ -155,7 +198,8 @@ class LiveCallManager(
         return session.run(
             request = request,
             hangUp = call.hangUp,
-            onStarted = { _state.value = LiveCallState.InCall() },
+            isMuted = { _audioState.value.muted },
+            onStarted = { _state.value = LiveCallState.InCall(startedAt = clock.now()) },
             onChatLogDelta = { delta ->
                 _state.update { state ->
                     if (state is LiveCallState.InCall) state.copy(transcript = state.transcript + delta) else state
@@ -176,4 +220,6 @@ private sealed interface Answer {
 private class ActiveCall {
     val answer = CompletableDeferred<Answer>()
     val hangUp = CompletableDeferred<Unit>()
+    val muteRequests = Channel<Boolean>(Channel.CONFLATED)
+    val outputRequests = Channel<LiveCallAudioOutput>(Channel.CONFLATED)
 }

@@ -1,16 +1,22 @@
 package io.homeassistant.companion.android.livecall
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.telecom.DisconnectCause
 import androidx.annotation.RequiresApi
+import androidx.core.content.getSystemService
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
+import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallException
 import androidx.core.telecom.CallsManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -27,6 +33,24 @@ interface LiveCallControl {
 
     /** Tells the system that the call ended, and why. */
     suspend fun disconnect(reason: LiveCallEndReason)
+
+    /**
+     * Whether the microphone is muted for the system. It also changes without the app, for example
+     * from a button of a headset or a car.
+     */
+    val muted: Flow<Boolean>
+
+    /** Mutes the microphone for the system, so that [muted] and every other mute control agree. */
+    fun setMuted(muted: Boolean)
+
+    /** The audio outputs that the system offers for the call. */
+    val audioOutputs: Flow<List<LiveCallAudioOutput>>
+
+    /** The audio output that the call uses. */
+    val audioOutput: Flow<LiveCallAudioOutput>
+
+    /** Asks the system to move the call to [output], one of [audioOutputs]. */
+    suspend fun selectAudioOutput(output: LiveCallAudioOutput)
 }
 
 /**
@@ -35,7 +59,7 @@ interface LiveCallControl {
  * a car or a headset answer and end the call.
  */
 @RequiresApi(Build.VERSION_CODES.O)
-class LiveCallTelecom @Inject constructor(@ApplicationContext context: Context) {
+class LiveCallTelecom @Inject constructor(@ApplicationContext private val context: Context) {
     private val callsManager = CallsManager(context)
 
     /**
@@ -69,13 +93,38 @@ class LiveCallTelecom @Inject constructor(@ApplicationContext context: Context) 
             // Asked when the user takes another call: without hold, the live call ends
             onSetInactive = { onHangUp() },
         ) {
-            launch { CallControl(this@addCall).block() }
+            launch { CallControl(this@addCall, context.getSystemService<AudioManager>()).block() }
         }
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.O)
-private class CallControl(private val scope: CallControlScope) : LiveCallControl {
+private class CallControl(private val scope: CallControlScope, private val audioManager: AudioManager?) :
+    LiveCallControl {
+
+    /** The outputs that the system offered last, by [LiveCallAudioOutput.id]. */
+    private val endpoints = AtomicReference<Map<String, CallEndpointCompat>>(emptyMap())
+
+    override val muted: Flow<Boolean> = scope.isMuted
+
+    override val audioOutputs: Flow<List<LiveCallAudioOutput>> = scope.availableEndpoints.map { available ->
+        endpoints.set(available.associateBy { it.identifier.toString() })
+        available.map { it.toAudioOutput() }
+    }
+
+    override val audioOutput: Flow<LiveCallAudioOutput> = scope.currentCallEndpoint.map { it.toAudioOutput() }
+
+    override fun setMuted(muted: Boolean) {
+        // Telecom has no mute request for a call of an app: it follows the mute of the microphone
+        audioManager?.isMicrophoneMute = muted
+    }
+
+    override suspend fun selectAudioOutput(output: LiveCallAudioOutput) {
+        val endpoint = endpoints.get()[output.id] ?: return
+        val result = scope.requestEndpointChange(endpoint)
+        Timber.d("Telecom audio output ${output.type}: $result")
+    }
+
     override suspend fun answer() {
         val result = scope.answer(CallAttributesCompat.CALL_TYPE_AUDIO_CALL)
         Timber.d("Telecom answer: $result")
@@ -86,6 +135,18 @@ private class CallControl(private val scope: CallControlScope) : LiveCallControl
         Timber.d("Telecom disconnect: $result")
     }
 }
+
+private fun CallEndpointCompat.toAudioOutput(): LiveCallAudioOutput = LiveCallAudioOutput(
+    id = identifier.toString(),
+    type = when (type) {
+        CallEndpointCompat.TYPE_EARPIECE -> LiveCallAudioOutputType.Earpiece
+        CallEndpointCompat.TYPE_SPEAKER -> LiveCallAudioOutputType.Speaker
+        CallEndpointCompat.TYPE_BLUETOOTH -> LiveCallAudioOutputType.Bluetooth
+        CallEndpointCompat.TYPE_WIRED_HEADSET -> LiveCallAudioOutputType.WiredHeadset
+        else -> LiveCallAudioOutputType.Other
+    },
+    name = name.toString(),
+)
 
 /** The causes that the system accepts from an app. */
 private fun LiveCallEndReason.toDisconnectCause(): DisconnectCause = DisconnectCause(

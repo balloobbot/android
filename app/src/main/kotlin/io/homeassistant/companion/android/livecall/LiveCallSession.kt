@@ -58,6 +58,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
      * The run and the audio of the device are released when this returns or is cancelled.
      *
      * @param hangUp completes when the user hangs up
+     * @param isMuted whether Home Assistant must get silence instead of the microphone now
      * @param onStarted called when the run started and the audio is open in both directions
      * @param onChatLogDelta called for each part of the chat log, in order
      * @return why the run ended
@@ -65,6 +66,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
     suspend fun run(
         request: LiveCallRequest,
         hangUp: Job,
+        isMuted: () -> Boolean,
         onStarted: () -> Unit,
         onChatLogDelta: (AssistChatLogDelta) -> Unit,
     ): LiveCallEndReason = coroutineScope {
@@ -82,7 +84,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
                 timeout = RUN_TIMEOUT,
             ).collect { event ->
                 when (val data = event.data) {
-                    is AssistPipelineRunStart -> startAudio(request, repository, data, ended)?.let {
+                    is AssistPipelineRunStart -> startAudio(request, repository, data, isMuted, ended)?.let {
                         run = it
                         started.complete(it)
                         onStarted()
@@ -132,6 +134,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
         request: LiveCallRequest,
         repository: WebSocketRepository,
         runStart: AssistPipelineRunStart,
+        isMuted: () -> Boolean,
         ended: CompletableDeferred<LiveCallEndReason>,
     ): StartedRun? {
         val binaryHandlerId = (runStart.runnerData[RUNNER_DATA_BINARY_HANDLER_ID] as? Number)?.toInt()
@@ -147,7 +150,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
         val microphoneEnd = Job()
         val audioJob = launch {
             try {
-                streamAudio(repository, binaryHandlerId, audioUrl, microphoneEnd)
+                streamAudio(repository, binaryHandlerId, audioUrl, isMuted, microphoneEnd)
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
                 Timber.e(e, "Failed to play the audio of the live run")
@@ -169,13 +172,17 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
         repository: WebSocketRepository,
         binaryHandlerId: Int,
         audioUrl: URL,
+        isMuted: () -> Boolean,
         microphoneEnd: Job,
     ) {
         audio.withCallAudioMode {
             coroutineScope {
                 val microphone = launch {
                     audio.microphone().collect { samples ->
-                        repository.sendVoiceData(binaryHandlerId, samples.toAudioBytes())
+                        // The server finds the turns of the user from the audio: a muted call sends
+                        // silence, because audio that stops in a sentence leaves the turn open
+                        val data = if (isMuted()) ByteArray(samples.size * Short.SIZE_BYTES) else samples.toAudioBytes()
+                        repository.sendVoiceData(binaryHandlerId, data)
                     }
                 }
                 launch {

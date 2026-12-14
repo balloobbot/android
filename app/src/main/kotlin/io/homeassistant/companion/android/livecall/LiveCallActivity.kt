@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,8 @@ class LiveCallActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The volume keys change the volume of the call, also before its audio starts
+        volumeControlStream = AudioManager.STREAM_VOICE_CALL
         setContent {
             HATheme {
                 LiveCallScreen(viewModel = viewModel, onAnswer = ::answer)

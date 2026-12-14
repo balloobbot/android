@@ -55,6 +55,7 @@ class LiveCallSessionTest {
     private val deltas = mutableListOf<AssistChatLogDelta>()
     private var started = false
     private var microphoneOpen = false
+    private var muted = false
 
     private val session = LiveCallSession(serverManager, audio)
 
@@ -87,7 +88,13 @@ class LiveCallSessionTest {
     }
 
     private fun TestScope.runSession(): Deferred<LiveCallEndReason> = async {
-        session.run(request, hangUp, onStarted = { started = true }, onChatLogDelta = { deltas += it })
+        session.run(
+            request = request,
+            hangUp = hangUp,
+            isMuted = { muted },
+            onStarted = { started = true },
+            onChatLogDelta = { deltas += it },
+        )
     }
 
     private fun sendRunStart() {
@@ -123,6 +130,19 @@ class LiveCallSessionTest {
         // 16 bit little endian samples
         coVerify { repository.sendVoiceData(BINARY_HANDLER_ID, byteArrayOf(1, 0, 3, 2)) }
         assertFalse(result.isCompleted)
+        result.cancel()
+    }
+
+    @Test
+    fun `Given a muted call When the microphone gives audio Then silence of the same length goes to the server`() = runTest {
+        muted = true
+        val result = runSession()
+
+        sendRunStart()
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.sendVoiceData(BINARY_HANDLER_ID, byteArrayOf(0, 0, 0, 0)) }
+        coVerify(exactly = 0) { repository.sendVoiceData(BINARY_HANDLER_ID, byteArrayOf(1, 0, 3, 2)) }
         result.cancel()
     }
 

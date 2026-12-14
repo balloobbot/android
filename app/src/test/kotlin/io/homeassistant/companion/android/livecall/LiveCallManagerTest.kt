@@ -6,22 +6,30 @@ import androidx.core.telecom.CallException
 import app.cash.turbine.test
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistChatLogDelta
 import io.homeassistant.companion.android.common.util.SdkVersion
+import io.homeassistant.companion.android.testing.unit.FakeClock
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+
+private val earpiece = LiveCallAudioOutput("1", LiveCallAudioOutputType.Earpiece, "Earpiece")
+private val speaker = LiveCallAudioOutput("2", LiveCallAudioOutputType.Speaker, "Speaker")
+private val headset = LiveCallAudioOutput("3", LiveCallAudioOutputType.Bluetooth, "Pixel Buds")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveCallManagerTest {
@@ -30,13 +38,21 @@ class LiveCallManagerTest {
     private val context: Context = mockk { every { getString(any()) } returns "Home Assistant" }
     private val session: LiveCallSession = mockk()
     private val telecom: LiveCallTelecom = mockk()
-    private val control: LiveCallControl = mockk(relaxed = true)
+    private val systemMuted = MutableStateFlow(false)
+    private val systemOutputs = MutableStateFlow(listOf(earpiece, speaker))
+    private val systemOutput = MutableStateFlow(earpiece)
+    private val control: LiveCallControl = mockk(relaxed = true) {
+        every { muted } returns systemMuted
+        every { audioOutputs } returns systemOutputs
+        every { audioOutput } returns systemOutput
+    }
+    private val clock = FakeClock()
 
     /** The callbacks that the system uses, set when the call is added. */
     private val systemAnswers = slot<() -> Unit>()
     private val systemHangsUp = slot<() -> Unit>()
 
-    private val manager = LiveCallManager(context, session, { telecom }, EmptyCoroutineContext)
+    private val manager = LiveCallManager(context, session, { telecom }, clock, EmptyCoroutineContext)
 
     @BeforeEach
     fun setUp() {
@@ -50,9 +66,9 @@ class LiveCallManagerTest {
 
     /** A session that starts, reports [delta] and then lasts until the user hangs up. */
     private fun mockSessionUntilHangUp(delta: AssistChatLogDelta? = null) {
-        coEvery { session.run(request, any(), any(), any()) } coAnswers {
-            arg<() -> Unit>(2).invoke()
-            delta?.let { arg<(AssistChatLogDelta) -> Unit>(3).invoke(it) }
+        coEvery { session.run(request, any(), any(), any(), any()) } coAnswers {
+            arg<() -> Unit>(3).invoke()
+            delta?.let { arg<(AssistChatLogDelta) -> Unit>(4).invoke(it) }
             arg<Job>(1).join()
             LiveCallEndReason.HungUpByUser
         }
@@ -70,9 +86,9 @@ class LiveCallManagerTest {
 
             manager.answer()
             assertEquals(LiveCallState.Connecting, awaitItem())
-            assertEquals(LiveCallState.InCall(), awaitItem())
+            assertEquals(LiveCallState.InCall(clock.currentInstant), awaitItem())
             val transcript = LiveCallTranscript() + delta
-            assertEquals(LiveCallState.InCall(transcript), awaitItem())
+            assertEquals(LiveCallState.InCall(clock.currentInstant, transcript), awaitItem())
 
             manager.hangUp()
             assertEquals(LiveCallState.Ended(LiveCallEndReason.HungUpByUser, transcript), awaitItem())
@@ -91,7 +107,7 @@ class LiveCallManagerTest {
 
         assertEquals(LiveCallState.Ended(LiveCallEndReason.Declined), manager.state.value)
         coVerify(exactly = 1) { control.disconnect(LiveCallEndReason.Declined) }
-        coVerify(exactly = 0) { session.run(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { session.run(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { control.answer() }
     }
 
@@ -113,7 +129,7 @@ class LiveCallManagerTest {
 
         systemAnswers.captured()
         runCurrent()
-        assertEquals(LiveCallState.InCall(), manager.state.value)
+        assertEquals(LiveCallState.InCall(clock.currentInstant), manager.state.value)
 
         systemHangsUp.captured()
         runCurrent()
@@ -124,7 +140,7 @@ class LiveCallManagerTest {
 
     @Test
     fun `Given an answered call When Home Assistant hangs up Then the system gets the reason`() = runTest {
-        coEvery { session.run(request, any(), any(), any()) } returns LiveCallEndReason.HungUpByHomeAssistant
+        coEvery { session.run(request, any(), any(), any(), any()) } returns LiveCallEndReason.HungUpByHomeAssistant
         launch { manager.runCall(request) }
         runCurrent()
 
@@ -133,6 +149,82 @@ class LiveCallManagerTest {
 
         assertEquals(LiveCallState.Ended(LiveCallEndReason.HungUpByHomeAssistant), manager.state.value)
         coVerify(exactly = 1) { control.disconnect(LiveCallEndReason.HungUpByHomeAssistant) }
+    }
+
+    @Test
+    fun `Given an answered call When the user mutes Then the session gets silence and the system is muted`() = runTest {
+        val sessionMuted = slot<() -> Boolean>()
+        coEvery { session.run(request, any(), capture(sessionMuted), any(), any()) } coAnswers {
+            arg<Job>(1).join()
+            LiveCallEndReason.HungUpByUser
+        }
+        launch { manager.runCall(request) }
+        runCurrent()
+        manager.answer()
+        runCurrent()
+        assertFalse(sessionMuted.captured())
+
+        manager.setMuted(true)
+        runCurrent()
+
+        assertTrue(sessionMuted.captured())
+        assertTrue(manager.audioState.value.muted)
+        verify(exactly = 1) { control.setMuted(true) }
+
+        manager.hangUp()
+        runCurrent()
+
+        // The microphone of the device does not stay muted after the call
+        verify(exactly = 1) { control.setMuted(false) }
+        assertEquals(LiveCallAudioState(), manager.audioState.value)
+    }
+
+    @Test
+    fun `Given an answered call When the system mutes it Then the session gets silence`() = runTest {
+        val sessionMuted = slot<() -> Boolean>()
+        coEvery { session.run(request, any(), capture(sessionMuted), any(), any()) } coAnswers {
+            arg<Job>(1).join()
+            LiveCallEndReason.HungUpByUser
+        }
+        launch { manager.runCall(request) }
+        runCurrent()
+        manager.answer()
+        runCurrent()
+
+        // For example the mute button of a headset
+        systemMuted.value = true
+        runCurrent()
+
+        assertTrue(sessionMuted.captured())
+        assertTrue(manager.audioState.value.muted)
+
+        systemMuted.value = false
+        runCurrent()
+
+        assertFalse(sessionMuted.captured())
+        manager.hangUp()
+    }
+
+    @Test
+    fun `Given a call When the system reports its audio outputs Then the state has them and the user can select one`() = runTest {
+        launch { manager.runCall(request) }
+        runCurrent()
+
+        assertEquals(LiveCallAudioState(outputs = listOf(earpiece, speaker), output = earpiece), manager.audioState.value)
+
+        manager.selectAudioOutput(speaker)
+        runCurrent()
+        coVerify(exactly = 1) { control.selectAudioOutput(speaker) }
+
+        systemOutput.value = speaker
+        systemOutputs.value = listOf(earpiece, speaker, headset)
+        runCurrent()
+
+        assertEquals(
+            LiveCallAudioState(outputs = listOf(earpiece, speaker, headset), output = speaker),
+            manager.audioState.value,
+        )
+        manager.hangUp()
     }
 
     @Test
