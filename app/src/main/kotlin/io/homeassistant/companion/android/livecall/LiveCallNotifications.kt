@@ -15,6 +15,7 @@ import androidx.core.app.Person
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.homeassistant.companion.android.common.R as commonR
 import javax.inject.Inject
+import kotlin.time.Instant
 
 private const val CHANNEL_INCOMING = "live_call_incoming"
 private const val CHANNEL_ONGOING = "live_call_ongoing"
@@ -57,8 +58,12 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
             .apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
-    /** The call is answered: the notification has a hang up action. */
-    fun ongoingCall(): Notification {
+    /**
+     * The call is answered: the notification has a hang up action.
+     *
+     * @param startedAt the start of the call for the duration timer, null while the call connects
+     */
+    fun ongoingCall(startedAt: Instant?): Notification {
         createChannels()
         return NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(commonR.drawable.ic_stat_ic_notification)
@@ -66,8 +71,13 @@ class LiveCallNotifications @Inject constructor(@ApplicationContext private val 
             .setContentText(context.getString(commonR.string.live_call_ongoing))
             .setContentIntent(activityIntent(REQUEST_OPEN, LiveCallActivity.newIntent(context)))
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setUsesChronometer(true)
             .setOngoing(true)
+            .apply {
+                if (startedAt != null) {
+                    setWhen(startedAt.toEpochMilliseconds())
+                    setUsesChronometer(true)
+                }
+            }
             .build()
     }
 

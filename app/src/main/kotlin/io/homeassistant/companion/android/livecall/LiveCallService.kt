@@ -79,9 +79,11 @@ class LiveCallService : LifecycleService() {
         when (state) {
             LiveCallState.Ringing -> startForeground(notifications.incomingCall(), withMicrophone = false)
 
-            LiveCallState.Connecting,
-            is LiveCallState.InCall,
-            -> startForeground(notifications.ongoingCall(), withMicrophone = true)
+            LiveCallState.Connecting ->
+                startForeground(notifications.ongoingCall(startedAt = null), withMicrophone = true)
+
+            is LiveCallState.InCall ->
+                startForeground(notifications.ongoingCall(state.startedAt), withMicrophone = true)
 
             LiveCallState.Idle,
             is LiveCallState.Ended,
