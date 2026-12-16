@@ -36,7 +36,7 @@ private val headset = LiveCallAudioOutput("3", LiveCallAudioOutputType.Bluetooth
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveCallManagerTest {
 
-    private val request = LiveCallRequest(serverId = 1, pipelineId = "conversation.live", startMessage = "Hi")
+    private val request = LiveCallRequest(serverId = 1, entityId = "live_conversation.live", startMessage = "Hi")
     private val context: Context = mockk { every { getString(any()) } returns "Home Assistant" }
     private val session: LiveCallSession = mockk()
     private val telecom: LiveCallTelecom = mockk()

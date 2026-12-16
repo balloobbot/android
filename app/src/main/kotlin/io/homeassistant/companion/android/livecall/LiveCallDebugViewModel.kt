@@ -3,9 +3,10 @@ package io.homeassistant.companion.android.livecall
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.homeassistant.companion.android.common.data.integration.Entity
+import io.homeassistant.companion.android.common.data.integration.EntityFilter
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.webSocketRepositoryOrNull
-import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineListResponse
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +17,13 @@ import kotlinx.coroutines.launch
 private const val DEBUG_START_MESSAGE =
     "Hello, this is your home. You left the garage door open. Do you want me to close it?"
 
-/** A pipeline that supports live runs. */
-internal data class LiveCallPipeline(val id: String, val name: String)
+/** The domain of the live conversation entities. */
+private const val LIVE_CONVERSATION_DOMAIN = "live_conversation"
+
+private const val ATTRIBUTE_FRIENDLY_NAME = "friendly_name"
+
+/** A live conversation entity. */
+internal data class LiveCallEntity(val id: String, val name: String)
 
 internal sealed interface LiveCallDebugUiState {
     data object Loading : LiveCallDebugUiState
@@ -25,16 +31,13 @@ internal sealed interface LiveCallDebugUiState {
     /** The device cannot show a call of an app. */
     data object UnsupportedDevice : LiveCallDebugUiState
 
-    /** The server has no live runs. */
-    data object UnsupportedServer : LiveCallDebugUiState
-
-    /** The pipelines of the server could not be loaded. */
+    /** The live conversation entities of the server could not be loaded. */
     data object LoadFailed : LiveCallDebugUiState
 
-    data object NoPipelines : LiveCallDebugUiState
+    data object NoEntities : LiveCallDebugUiState
 
-    /** @property serverId the server of [pipelines] */
-    data class Ready(val serverId: Int, val pipelines: List<LiveCallPipeline>) : LiveCallDebugUiState
+    /** @property serverId the server of [entities] */
+    data class Ready(val serverId: Int, val entities: List<LiveCallEntity>) : LiveCallDebugUiState
 }
 
 @HiltViewModel
@@ -47,38 +50,39 @@ internal class LiveCallDebugViewModel @Inject constructor(
     val uiState: StateFlow<LiveCallDebugUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch { _uiState.value = loadPipelines() }
+        viewModelScope.launch { _uiState.value = loadEntities() }
     }
 
-    /** Makes the device ring for a call with [pipeline] of the active server. */
-    fun startCall(pipeline: LiveCallPipeline) {
+    /** Makes the device ring for a call with [entity] of the active server. */
+    fun startCall(entity: LiveCallEntity) {
         val serverId = (uiState.value as? LiveCallDebugUiState.Ready)?.serverId ?: return
         manager.reportIncomingCall(
             LiveCallRequest(
                 serverId = serverId,
-                pipelineId = pipeline.id,
+                entityId = entity.id,
                 startMessage = DEBUG_START_MESSAGE,
-                callerName = pipeline.name,
+                callerName = entity.name,
             ),
         )
     }
 
-    private suspend fun loadPipelines(): LiveCallDebugUiState {
+    private suspend fun loadEntities(): LiveCallDebugUiState {
         if (!manager.isSupported) return LiveCallDebugUiState.UnsupportedDevice
         val server = serverManager.getServer()
-        val response = server?.let { serverManager.webSocketRepositoryOrNull(it.id)?.getAssistPipelines() }
-        val pipelines = response?.livePipelines()
+        val states = server?.let {
+            serverManager.webSocketRepositoryOrNull(it.id)
+                ?.getStates(EntityFilter(domains = setOf(LIVE_CONVERSATION_DOMAIN)))
+        }
         return when {
-            server == null || response == null -> LiveCallDebugUiState.LoadFailed
-            pipelines == null -> LiveCallDebugUiState.UnsupportedServer
-            pipelines.isEmpty() -> LiveCallDebugUiState.NoPipelines
-            else -> LiveCallDebugUiState.Ready(server.id, pipelines)
+            server == null || states == null -> LiveCallDebugUiState.LoadFailed
+            states.isEmpty() -> LiveCallDebugUiState.NoEntities
+            else -> LiveCallDebugUiState.Ready(server.id, states.map { it.toLiveCallEntity() }.sortedBy { it.name })
         }
     }
 }
 
-/** @return the pipelines that support live runs, `null` when the server has no live runs */
-private fun AssistPipelineListResponse.livePipelines(): List<LiveCallPipeline>? {
-    val names = pipelines.associate { it.id to it.name }
-    return livePipelines?.map { id -> LiveCallPipeline(id = id, name = names[id] ?: id) }
-}
+/** An entity without friendly name shows its entity ID. */
+private fun Entity.toLiveCallEntity(): LiveCallEntity = LiveCallEntity(
+    id = entityId,
+    name = attributes[ATTRIBUTE_FRIENDLY_NAME]?.toString()?.takeIf { it.isNotBlank() } ?: entityId,
+)

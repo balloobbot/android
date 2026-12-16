@@ -30,21 +30,30 @@ data class AssistPipelineRunStart(
     @Serializable(with = MapAnySerializer::class)
     val runnerData: Map<String, @Polymorphic Any?>,
     val ttsOutput: StreamTtsOutputResponse? = null,
-    val live: Boolean = false,
 ) : AssistPipelineEventData
 
 /**
- * @property reason why a live run ended, see [AssistPipelineRunEndReason]. A run that is not live
- * has no reason.
+ * The start of a live session.
+ *
+ * @property runnerData has the binary handler ID for the audio of the user
+ * @property ttsOutput the audio stream of the live conversation entity
  */
+@Serializable
+data class AssistLiveSessionRunStart(
+    @Serializable(with = MapAnySerializer::class)
+    val runnerData: Map<String, @Polymorphic Any?>,
+    val ttsOutput: StreamTtsOutputResponse? = null,
+) : AssistPipelineEventData
+
+/** @property reason why a live session ended, see [AssistPipelineRunEndReason] */
 @Serializable
 data class AssistPipelineRunEnd(val reason: String? = null) : AssistPipelineEventData
 
 object AssistPipelineRunEndReason {
-    /** The conversation entity ended the live run. */
+    /** The live conversation entity ended the session. */
     const val HANG_UP = "hang_up"
 
-    /** Home Assistant ended the live run because nobody spoke. */
+    /** Home Assistant ended the session because nobody spoke. */
     const val SILENCE = "silence"
 
     /** The client closed its audio. */
@@ -69,7 +78,7 @@ data class AssistPipelineIntentStart(val engine: String, val language: String, v
 @Serializable
 data class AssistPipelineIntentProgress(val chatLogDelta: AssistChatLogDelta? = null) : AssistPipelineEventData
 
-/** A part of the chat log that a live run reports outside of the intent stage. */
+/** A part of the chat log of a live session. */
 @Serializable
 data class AssistPipelineChatLogDelta(val delta: AssistChatLogDelta) : AssistPipelineEventData
 

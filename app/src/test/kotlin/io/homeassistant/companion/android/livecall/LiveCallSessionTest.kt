@@ -4,12 +4,12 @@ import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.UrlState
 import io.homeassistant.companion.android.common.data.websocket.WebSocketRepository
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistChatLogDelta
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistLiveSessionRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineChatLogDelta
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineError
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEvent
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventType
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunEnd
-import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.StreamTtsOutputResponse
 import io.homeassistant.companion.android.common.util.VOICE_SAMPLE_RATE
 import io.homeassistant.companion.android.common.util.VoiceRecordingException
@@ -48,7 +48,7 @@ private const val AUDIO_PATH = "/api/assist_pipeline/live_audio/token.wav"
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveCallSessionTest {
 
-    private val request = LiveCallRequest(serverId = SERVER_ID, pipelineId = "conversation.live", startMessage = "Hi")
+    private val request = LiveCallRequest(serverId = SERVER_ID, entityId = "live_conversation.live", startMessage = "Hi")
     private val serverManager: ServerManager = mockk()
     private val repository: WebSocketRepository = mockk()
     private val audio: LiveCallAudio = mockk()
@@ -68,9 +68,9 @@ class LiveCallSessionTest {
             every { urlFlow() } returns flowOf(UrlState.HasUrl(URL("http://ha.local:8123")))
         }
         coEvery {
-            repository.runAssistPipelineForLiveSession(
+            repository.runAssistLiveSession(
+                entityId = "live_conversation.live",
                 sampleRate = VOICE_SAMPLE_RATE,
-                pipelineId = "conversation.live",
                 startMessage = "Hi",
                 timeout = 1.hours,
             )
@@ -103,12 +103,9 @@ class LiveCallSessionTest {
         events.trySend(
             AssistPipelineEvent(
                 AssistPipelineEventType.RUN_START,
-                AssistPipelineRunStart(
-                    pipeline = "conversation.live",
-                    language = "en",
+                AssistLiveSessionRunStart(
                     runnerData = mapOf("stt_binary_handler_id" to BINARY_HANDLER_ID, "timeout" to 3600),
                     ttsOutput = StreamTtsOutputResponse(mimeType = "audio/x-wav", url = AUDIO_PATH, streamResponse = true),
-                    live = true,
                 ),
             ),
         )
@@ -295,7 +292,7 @@ class LiveCallSessionTest {
         events.trySend(
             AssistPipelineEvent(
                 AssistPipelineEventType.RUN_START,
-                AssistPipelineRunStart(pipeline = "conversation.live", language = "en", runnerData = emptyMap()),
+                AssistLiveSessionRunStart(runnerData = emptyMap()),
             ),
         )
 

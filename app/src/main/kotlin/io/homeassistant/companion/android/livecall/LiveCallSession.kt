@@ -4,13 +4,13 @@ import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.firstUrlOrNull
 import io.homeassistant.companion.android.common.data.websocket.WebSocketRepository
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistChatLogDelta
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistLiveSessionRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineChatLogDelta
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineError
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEvent
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventType
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunEnd
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunEndReason
-import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineRunStart
 import io.homeassistant.companion.android.common.util.VOICE_SAMPLE_RATE
 import io.homeassistant.companion.android.common.util.VoiceRecordingException
 import io.homeassistant.companion.android.common.util.toAudioBytes
@@ -33,10 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
-/**
- * How long the server lets the live run last. Without it the server ends a run after 5 minutes,
- * which is its limit for a run that is one question and one answer.
- */
+/** How long the server lets the live session last. Without it the server sets no limit. */
 private val RUN_TIMEOUT = 1.hours
 
 /** How long the server gets to end the run after the user hung up. */
@@ -48,8 +45,8 @@ private val LAST_SPEECH_TIMEOUT = 2.seconds
 private const val RUNNER_DATA_BINARY_HANDLER_ID = "stt_binary_handler_id"
 
 /**
- * One live run of an Assist pipeline: the microphone goes to the server, and the speech of the
- * conversation entity plays, until one side ends the run.
+ * One live session: the microphone goes to the server, and the speech of the live conversation
+ * entity plays, until one side ends the session.
  */
 class LiveCallSession @Inject constructor(private val serverManager: ServerManager, private val audio: LiveCallAudio) {
 
@@ -77,14 +74,14 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
         launch {
             var error: AssistPipelineError? = null
             var run: StartedRun? = null
-            repository.runAssistPipelineForLiveSession(
+            repository.runAssistLiveSession(
+                entityId = request.entityId,
                 sampleRate = VOICE_SAMPLE_RATE,
-                pipelineId = request.pipelineId,
                 startMessage = request.startMessage,
                 timeout = RUN_TIMEOUT,
             ).collect { event ->
                 when (val data = event.data) {
-                    is AssistPipelineRunStart -> startAudio(request, repository, data, isMuted, ended)?.let {
+                    is AssistLiveSessionRunStart -> startAudio(request, repository, data, isMuted, ended)?.let {
                         run = it
                         started.complete(it)
                         onStarted()
@@ -133,7 +130,7 @@ class LiveCallSession @Inject constructor(private val serverManager: ServerManag
     private suspend fun CoroutineScope.startAudio(
         request: LiveCallRequest,
         repository: WebSocketRepository,
-        runStart: AssistPipelineRunStart,
+        runStart: AssistLiveSessionRunStart,
         isMuted: () -> Boolean,
         ended: CompletableDeferred<LiveCallEndReason>,
     ): StartedRun? {

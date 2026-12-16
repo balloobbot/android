@@ -17,15 +17,18 @@ import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketCo
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_DEVICE_REGISTRY_UPDATED
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_ENTITY_REGISTRY_UPDATED
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_STATE_CHANGED
+import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_CAMERA_WEBRTC_OFFER
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_RENDER_TEMPLATE
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_ENTITIES
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_TRIGGER
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AreaRegistryUpdatedEvent
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistLiveSessionRunStart
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineChatLogDelta
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineError
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEvent
+import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventData
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineEventType
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineIntentEnd
 import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineIntentProgress
@@ -1086,6 +1089,22 @@ internal class WebSocketCoreImpl(
             null -> null
         }
 
+    /** @return the data of a live session event, `null` for an event type that the app does not use */
+    private fun decodeLiveSessionEventData(eventType: String, data: JsonObject): AssistPipelineEventData? =
+        when (eventType) {
+            AssistPipelineEventType.RUN_START ->
+                kotlinJsonMapper.decodeFromJsonElement<AssistLiveSessionRunStart>(data)
+
+            AssistPipelineEventType.CHAT_LOG_DELTA ->
+                kotlinJsonMapper.decodeFromJsonElement<AssistPipelineChatLogDelta>(data)
+
+            AssistPipelineEventType.RUN_END -> kotlinJsonMapper.decodeFromJsonElement<AssistPipelineRunEnd>(data)
+
+            AssistPipelineEventType.ERROR -> kotlinJsonMapper.decodeFromJsonElement<AssistPipelineError>(data)
+
+            else -> null
+        }
+
     private fun handleEvent(response: EventSocketResponse) {
         // TODO https://github.com/home-assistant/android/issues/5271
         val subscriptionId = response.id
@@ -1154,16 +1173,6 @@ internal class WebSocketCoreImpl(
                         AssistPipelineEventType.TTS_END ->
                             kotlinJsonMapper.decodeFromJsonElement<AssistPipelineTtsEnd>(eventDataMap)
 
-                        AssistPipelineEventType.CHAT_LOG_DELTA ->
-                            kotlinJsonMapper.decodeFromJsonElement<AssistPipelineChatLogDelta>(eventDataMap)
-
-                        // Only a live run has data
-                        AssistPipelineEventType.RUN_END -> if (eventDataMap is JsonObject) {
-                            kotlinJsonMapper.decodeFromJsonElement<AssistPipelineRunEnd>(eventDataMap)
-                        } else {
-                            null
-                        }
-
                         AssistPipelineEventType.ERROR ->
                             kotlinJsonMapper.decodeFromJsonElement<AssistPipelineError>(eventDataMap)
 
@@ -1177,6 +1186,16 @@ internal class WebSocketCoreImpl(
                     Timber.w("Received Assist pipeline event without type, skipping")
                     return
                 }
+            } else if (subscriptionType == SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN) {
+                val event = response.event as? JsonObject
+                val eventType = (event?.get("type") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (event == null || eventType == null) {
+                    Timber.w("Received live session event without type, skipping")
+                    return
+                }
+                // run-end can come without data
+                val eventData = (event["data"] as? JsonObject)?.let { decodeLiveSessionEventData(eventType, it) }
+                AssistPipelineEvent(eventType, eventData)
             } else if (subscriptionType == SUBSCRIBE_TYPE_CAMERA_WEBRTC_OFFER) {
                 if (response.event != null) {
                     webRtcJsonMapper.decodeFromJsonElement<WebRtcEvent>(response.event)

@@ -41,7 +41,7 @@ private val RING_TIMEOUT = 45.seconds
 
 /**
  * Owns the live call of the app: a call from Home Assistant that rings on the device and, when
- * the user answers, becomes a live voice session with an Assist pipeline.
+ * the user answers, becomes a live voice session with a live conversation entity.
  *
  * [reportIncomingCall] is the entry point for every source of a call, like a button or a push
  * notification.

@@ -1599,13 +1599,12 @@
     <string name="hidden_entity">Hidden entity</string>
     <string name="live_call_debug">Live call</string>
     <string name="live_call_debug_summary">Let Home Assistant call this device for a live voice session (prototype)</string>
-    <string name="live_call_debug_description">Home Assistant calls this device. When you answer, you talk with the pipeline that you select, and Home Assistant hears you all the time.</string>
+    <string name="live_call_debug_description">Home Assistant calls this device. When you answer, you talk with the live conversation entity that you select, and Home Assistant hears you all the time.</string>
     <string name="live_call_start">Start call</string>
-    <string name="live_call_select_pipeline">Select a pipeline</string>
+    <string name="live_call_select_entity">Select a live conversation entity</string>
     <string name="live_call_unsupported_device">This device cannot show calls from Home Assistant.</string>
-    <string name="live_call_unsupported_server">This server does not support live calls.</string>
-    <string name="live_call_no_pipelines">This server has no pipeline that supports live calls.</string>
-    <string name="live_call_load_failed">The pipelines of the server could not be loaded.</string>
+    <string name="live_call_no_entities">This server has no live conversation entity.</string>
+    <string name="live_call_load_failed">The live conversation entities of the server could not be loaded.</string>
     <string name="live_call_channel_incoming">Incoming calls from Home Assistant</string>
     <string name="live_call_channel_ongoing">Calls with Home Assistant</string>
     <string name="live_call_incoming">Incoming call</string>

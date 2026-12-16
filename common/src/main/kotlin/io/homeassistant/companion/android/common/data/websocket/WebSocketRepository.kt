@@ -180,18 +180,17 @@ interface WebSocketRepository {
     ): Flow<AssistPipelineEvent>
 
     /**
-     * Run the Assist pipeline as a live session: the audio of the user and the audio of the
-     * conversation entity stay open until one side ends the run.
+     * Run a live session: the audio of the user and the audio of the live conversation entity
+     * stay open until one side ends the session.
      *
-     * Requires a pipeline listed in [AssistPipelineListResponse.livePipelines].
-     *
-     * @param startMessage what the conversation entity says first
-     * @param timeout how long the server lets the run last
-     * @return a Flow that will emit all events for the pipeline
+     * @param entityId a live conversation entity, an entity of the domain `live_conversation`
+     * @param startMessage what the live conversation entity says first
+     * @param timeout how long the server lets the session last
+     * @return a Flow that will emit all events for the session
      */
-    suspend fun runAssistPipelineForLiveSession(
+    suspend fun runAssistLiveSession(
+        entityId: String,
         sampleRate: Int,
-        pipelineId: String,
         startMessage: String?,
         timeout: Duration,
     ): Flow<AssistPipelineEvent>

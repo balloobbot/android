@@ -1,14 +1,15 @@
 package io.homeassistant.companion.android.livecall
 
+import io.homeassistant.companion.android.common.data.integration.Entity
+import io.homeassistant.companion.android.common.data.integration.EntityFilter
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.websocket.WebSocketRepository
-import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineListResponse
-import io.homeassistant.companion.android.common.data.websocket.impl.entities.AssistPipelineResponse
 import io.homeassistant.companion.android.testing.unit.MainDispatcherJUnit5Extension
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.LocalDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -33,25 +34,26 @@ class LiveCallDebugViewModelTest {
         coEvery { serverManager.webSocketRepository(SERVER_ID) } returns repository
     }
 
-    private fun pipeline(id: String, name: String) = AssistPipelineResponse(
-        id = id,
-        language = "en",
-        name = name,
-        conversationEngine = id,
-        conversationLanguage = "en",
+    private fun entity(entityId: String, friendlyName: String?) = Entity(
+        entityId = entityId,
+        state = "idle",
+        attributes = mapOf("friendly_name" to friendlyName),
+        lastChanged = LocalDateTime.MIN,
+        lastUpdated = LocalDateTime.MIN,
     )
 
-    private fun mockPipelines(livePipelines: List<String>?) {
-        coEvery { repository.getAssistPipelines() } returns AssistPipelineListResponse(
-            pipelines = listOf(pipeline("01abc", "Home Assistant"), pipeline("conversation.live_echo", "Live Echo")),
-            preferredPipeline = "01abc",
-            livePipelines = livePipelines,
-        )
+    private fun mockEntities(entities: List<Entity>?) {
+        coEvery { repository.getStates(EntityFilter(domains = setOf("live_conversation"))) } returns entities
     }
 
     @Test
-    fun `Given a server with live pipelines When the screen loads Then only the live pipelines are offered`() = runTest {
-        mockPipelines(livePipelines = listOf("conversation.live_echo", "conversation.unnamed"))
+    fun `Given a server with live conversation entities When the screen loads Then they are offered by name`() = runTest {
+        mockEntities(
+            listOf(
+                entity("live_conversation.unnamed", null),
+                entity("live_conversation.live_echo", "Live Echo"),
+            ),
+        )
 
         val viewModel = LiveCallDebugViewModel(serverManager, manager)
         assertEquals(LiveCallDebugUiState.Loading, viewModel.uiState.value)
@@ -60,9 +62,9 @@ class LiveCallDebugViewModelTest {
         assertEquals(
             LiveCallDebugUiState.Ready(
                 serverId = SERVER_ID,
-                pipelines = listOf(
-                    LiveCallPipeline("conversation.live_echo", "Live Echo"),
-                    LiveCallPipeline("conversation.unnamed", "conversation.unnamed"),
+                entities = listOf(
+                    LiveCallEntity("live_conversation.live_echo", "Live Echo"),
+                    LiveCallEntity("live_conversation.unnamed", "live_conversation.unnamed"),
                 ),
             ),
             viewModel.uiState.value,
@@ -70,28 +72,18 @@ class LiveCallDebugViewModelTest {
     }
 
     @Test
-    fun `Given a server without live runs When the screen loads Then the server is not supported`() = runTest {
-        mockPipelines(livePipelines = null)
+    fun `Given a server without live conversation entities When the screen loads Then there is nothing to call`() = runTest {
+        mockEntities(emptyList())
 
         val viewModel = LiveCallDebugViewModel(serverManager, manager)
         advanceUntilIdle()
 
-        assertEquals(LiveCallDebugUiState.UnsupportedServer, viewModel.uiState.value)
-    }
-
-    @Test
-    fun `Given a server without live pipelines When the screen loads Then there is nothing to call`() = runTest {
-        mockPipelines(livePipelines = emptyList())
-
-        val viewModel = LiveCallDebugViewModel(serverManager, manager)
-        advanceUntilIdle()
-
-        assertEquals(LiveCallDebugUiState.NoPipelines, viewModel.uiState.value)
+        assertEquals(LiveCallDebugUiState.NoEntities, viewModel.uiState.value)
     }
 
     @Test
     fun `Given a server that does not answer When the screen loads Then the load failed`() = runTest {
-        coEvery { repository.getAssistPipelines() } returns null
+        mockEntities(null)
 
         val viewModel = LiveCallDebugViewModel(serverManager, manager)
         advanceUntilIdle()
@@ -110,16 +102,21 @@ class LiveCallDebugViewModelTest {
     }
 
     @Test
-    fun `Given live pipelines When a call is started Then the incoming call is reported for the pipeline`() = runTest {
-        mockPipelines(livePipelines = listOf("conversation.live_echo"))
+    fun `Given a live conversation entity When a call is started Then the incoming call is reported for the entity`() = runTest {
+        mockEntities(listOf(entity("live_conversation.live_echo", "Live Echo")))
         val viewModel = LiveCallDebugViewModel(serverManager, manager)
         advanceUntilIdle()
 
-        viewModel.startCall(LiveCallPipeline("conversation.live_echo", "Live Echo"))
+        viewModel.startCall(LiveCallEntity("live_conversation.live_echo", "Live Echo"))
 
         verify {
             manager.reportIncomingCall(
-                match { it.serverId == SERVER_ID && it.pipelineId == "conversation.live_echo" && it.startMessage != null },
+                match {
+                    it.serverId == SERVER_ID &&
+                        it.entityId == "live_conversation.live_echo" &&
+                        it.callerName == "Live Echo" &&
+                        it.startMessage != null
+                },
             )
         }
     }

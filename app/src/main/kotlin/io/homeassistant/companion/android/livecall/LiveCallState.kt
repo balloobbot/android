@@ -7,14 +7,14 @@ import kotlin.time.Instant
 /**
  * A call that Home Assistant asks the app to ring for.
  *
- * @property serverId the server that holds the live pipeline
- * @property pipelineId a pipeline that supports live runs
+ * @property serverId the server that holds the live conversation entity
+ * @property entityId the live conversation entity that the user talks with
  * @property startMessage what Home Assistant says first when the user answers
  * @property callerName the name of the assistant that calls, `null` to show the name of the app
  */
 data class LiveCallRequest(
     val serverId: Int,
-    val pipelineId: String,
+    val entityId: String,
     val startMessage: String?,
     val callerName: String? = null,
 )

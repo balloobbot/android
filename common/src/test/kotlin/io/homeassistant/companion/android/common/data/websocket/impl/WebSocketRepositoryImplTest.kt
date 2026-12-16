@@ -5,6 +5,7 @@ import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.ServerUpdater
 import io.homeassistant.companion.android.common.data.websocket.SubscriptionReconnectPolicy
 import io.homeassistant.companion.android.common.data.websocket.WebSocketCore
+import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_CAMERA_WEBRTC_OFFER
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_SUBSCRIBE_ENTITIES
@@ -482,50 +483,12 @@ class WebSocketRepositoryImplTest {
     @Nested
     inner class LiveSession {
 
-        private fun mockPipelineList(extraFields: String) {
-            val response = """
-                {
-                  "pipelines": [
-                    {
-                      "id": "conversation.live_echo",
-                      "name": "Live Echo",
-                      "language": "en",
-                      "conversation_engine": "conversation.live_echo",
-                      "conversation_language": "en"
-                    }
-                  ],
-                  "preferred_pipeline": "conversation.live_echo"
-                  $extraFields
-                }
-            """.trimIndent().toJsonObjectOrNull()
-            coEvery {
-                webSocketCore.sendMessage(mapOf("type" to "assist_pipeline/pipeline/list"))
-            } returns MessageSocketResponse(id = 1, success = true, result = response)
-        }
-
         @Test
-        fun `Given a server with live runs When getting pipelines Then the live pipelines are listed`() = runTest {
-            mockPipelineList(extraFields = """, "live_pipelines": ["conversation.live_echo"]""")
-
-            assertEquals(listOf("conversation.live_echo"), repository.getAssistPipelines()?.livePipelines)
-        }
-
-        @Test
-        fun `Given a server without live runs When getting pipelines Then there is no list of live pipelines`() = runTest {
-            mockPipelineList(extraFields = "")
-
-            val pipelines = repository.getAssistPipelines()
-
-            assertEquals(1, pipelines?.pipelines?.size)
-            assertNull(pipelines?.livePipelines)
-        }
-
-        @Test
-        fun `Given a start message When running a live session Then the run command has the live fields`() = runTest {
+        fun `Given a start message When running a live session Then the run command has the fields of a live session`() = runTest {
             val dataSlot = slot<Map<String, Any?>>()
             coEvery {
                 webSocketCore.subscribeTo<AssistPipelineEvent>(
-                    type = SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN,
+                    type = SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN,
                     data = capture(dataSlot),
                     timeout = any(),
                     reconnectPolicy = SubscriptionReconnectPolicy.Complete,
@@ -533,22 +496,18 @@ class WebSocketRepositoryImplTest {
             } returns emptyFlow()
             coEvery { webSocketCore.server() } returns null
 
-            repository.runAssistPipelineForLiveSession(
+            repository.runAssistLiveSession(
+                entityId = "live_conversation.live_echo",
                 sampleRate = VOICE_SAMPLE_RATE,
-                pipelineId = "conversation.live_echo",
                 startMessage = "Hello",
                 timeout = 1.hours,
             )
 
             assertEquals(
                 mapOf(
-                    "start_stage" to "stt",
-                    "end_stage" to "tts",
+                    "entity_id" to "live_conversation.live_echo",
                     "input" to mapOf("sample_rate" to VOICE_SAMPLE_RATE),
-                    "conversation_id" to null,
-                    "pipeline" to "conversation.live_echo",
-                    "live" to true,
-                    "live_start_message" to "Hello",
+                    "start_message" to "Hello",
                     "timeout" to 3600L,
                 ),
                 dataSlot.captured,
@@ -560,7 +519,7 @@ class WebSocketRepositoryImplTest {
             val dataSlot = slot<Map<String, Any?>>()
             coEvery {
                 webSocketCore.subscribeTo<AssistPipelineEvent>(
-                    type = SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN,
+                    type = SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN,
                     data = capture(dataSlot),
                     timeout = any(),
                     reconnectPolicy = SubscriptionReconnectPolicy.Complete,
@@ -568,14 +527,14 @@ class WebSocketRepositoryImplTest {
             } returns emptyFlow()
             coEvery { webSocketCore.server() } returns null
 
-            repository.runAssistPipelineForLiveSession(
+            repository.runAssistLiveSession(
+                entityId = "live_conversation.live_echo",
                 sampleRate = VOICE_SAMPLE_RATE,
-                pipelineId = "conversation.live_echo",
                 startMessage = null,
                 timeout = 1.hours,
             )
 
-            assertFalse(dataSlot.captured.containsKey("live_start_message"))
+            assertFalse(dataSlot.captured.containsKey("start_message"))
         }
     }
 

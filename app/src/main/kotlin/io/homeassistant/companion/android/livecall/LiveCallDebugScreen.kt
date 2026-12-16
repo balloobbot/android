@@ -52,14 +52,14 @@ internal fun LiveCallDebugScreen(viewModel: LiveCallDebugViewModel) {
 @Composable
 internal fun LiveCallDebugContent(
     uiState: LiveCallDebugUiState,
-    onStartCall: (LiveCallPipeline) -> Unit,
+    onStartCall: (LiveCallEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showPipelines by rememberSaveable { mutableStateOf(false) }
+    var showEntities by rememberSaveable { mutableStateOf(false) }
     // The picker shows also without the permissions: the call screen asks for the microphone again
     val permissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { showPipelines = true }
+    ) { showEntities = true }
 
     Column(
         modifier = modifier
@@ -83,21 +83,20 @@ internal fun LiveCallDebugContent(
             )
 
             LiveCallDebugUiState.UnsupportedDevice,
-            LiveCallDebugUiState.UnsupportedServer,
             LiveCallDebugUiState.LoadFailed,
-            LiveCallDebugUiState.NoPipelines,
+            LiveCallDebugUiState.NoEntities,
             -> Text(text = unavailableText(uiState), style = HATextStyle.Body)
         }
     }
 
-    if (showPipelines && uiState is LiveCallDebugUiState.Ready) {
-        PipelinePicker(
-            pipelines = uiState.pipelines,
-            onSelect = { pipeline ->
-                showPipelines = false
-                onStartCall(pipeline)
+    if (showEntities && uiState is LiveCallDebugUiState.Ready) {
+        EntityPicker(
+            entities = uiState.entities,
+            onSelect = { entity ->
+                showEntities = false
+                onStartCall(entity)
             },
-            onDismiss = { showPipelines = false },
+            onDismiss = { showEntities = false },
         )
     }
 }
@@ -107,38 +106,33 @@ internal fun LiveCallDebugContent(
 private fun unavailableText(uiState: LiveCallDebugUiState): String = stringResource(
     when (uiState) {
         LiveCallDebugUiState.UnsupportedDevice -> commonR.string.live_call_unsupported_device
-        LiveCallDebugUiState.UnsupportedServer -> commonR.string.live_call_unsupported_server
-        LiveCallDebugUiState.NoPipelines -> commonR.string.live_call_no_pipelines
+        LiveCallDebugUiState.NoEntities -> commonR.string.live_call_no_entities
         else -> commonR.string.live_call_load_failed
     },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PipelinePicker(
-    pipelines: List<LiveCallPipeline>,
-    onSelect: (LiveCallPipeline) -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun EntityPicker(entities: List<LiveCallEntity>, onSelect: (LiveCallEntity) -> Unit, onDismiss: () -> Unit) {
     HAModalBottomSheet(
         bottomSheetState = rememberHAModalBottomSheetState(skipPartiallyExpanded = true),
         onDismissRequest = onDismiss,
     ) {
         Text(
-            text = stringResource(commonR.string.live_call_select_pipeline),
+            text = stringResource(commonR.string.live_call_select_entity),
             style = HATextStyle.Headline,
             modifier = Modifier.padding(horizontal = HADimens.SPACE6),
         )
-        pipelines.forEach { pipeline ->
+        entities.forEach { entity ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button) { onSelect(pipeline) }
+                    .clickable(role = Role.Button) { onSelect(entity) }
                     .padding(horizontal = HADimens.SPACE6, vertical = HADimens.SPACE3),
             ) {
-                Text(text = pipeline.name, style = HATextStyle.Body)
+                Text(text = entity.name, style = HATextStyle.Body)
                 Text(
-                    text = pipeline.id,
+                    text = entity.id,
                     style = HATextStyle.BodyMedium,
                     color = LocalHAColorScheme.current.colorTextSecondary,
                 )
@@ -154,7 +148,7 @@ private fun LiveCallDebugContentPreview() {
         LiveCallDebugContent(
             uiState = LiveCallDebugUiState.Ready(
                 serverId = 1,
-                pipelines = listOf(LiveCallPipeline("conversation.live_echo", "Live Echo")),
+                entities = listOf(LiveCallEntity("live_conversation.live_echo", "Live Echo")),
             ),
             onStartCall = {},
         )

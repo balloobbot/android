@@ -22,7 +22,7 @@ import timber.log.Timber
 private const val ACTION_INCOMING_CALL = "io.homeassistant.companion.android.livecall.INCOMING_CALL"
 private const val ACTION_HANG_UP = "io.homeassistant.companion.android.livecall.HANG_UP"
 private const val EXTRA_SERVER_ID = "server_id"
-private const val EXTRA_PIPELINE_ID = "pipeline_id"
+private const val EXTRA_ENTITY_ID = "entity_id"
 private const val EXTRA_START_MESSAGE = "start_message"
 private const val EXTRA_CALLER_NAME = "caller_name"
 
@@ -125,17 +125,17 @@ class LiveCallService : LifecycleService() {
             Intent(context, LiveCallService::class.java)
                 .setAction(ACTION_INCOMING_CALL)
                 .putExtra(EXTRA_SERVER_ID, request.serverId)
-                .putExtra(EXTRA_PIPELINE_ID, request.pipelineId)
+                .putExtra(EXTRA_ENTITY_ID, request.entityId)
                 .putExtra(EXTRA_START_MESSAGE, request.startMessage)
                 .putExtra(EXTRA_CALLER_NAME, request.callerName)
 
         // Plain extras, so that a test can start a call with adb
         private fun Intent.toRequest(): LiveCallRequest? {
-            val pipelineId = getStringExtra(EXTRA_PIPELINE_ID)
-            if (pipelineId == null || !hasExtra(EXTRA_SERVER_ID)) return null
+            val entityId = getStringExtra(EXTRA_ENTITY_ID)
+            if (entityId == null || !hasExtra(EXTRA_SERVER_ID)) return null
             return LiveCallRequest(
                 serverId = getIntExtra(EXTRA_SERVER_ID, 0),
-                pipelineId = pipelineId,
+                entityId = entityId,
                 startMessage = getStringExtra(EXTRA_START_MESSAGE),
                 callerName = getStringExtra(EXTRA_CALLER_NAME),
             )

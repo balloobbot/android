@@ -15,6 +15,7 @@ import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketCo
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_DEVICE_REGISTRY_UPDATED
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_ENTITY_REGISTRY_UPDATED
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.EVENT_STATE_CHANGED
+import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_ASSIST_PIPELINE_RUN
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_CAMERA_WEBRTC_OFFER
 import io.homeassistant.companion.android.common.data.websocket.impl.WebSocketConstants.SUBSCRIBE_TYPE_PUSH_NOTIFICATION_CHANNEL
@@ -364,22 +365,23 @@ class WebSocketRepositoryImpl internal constructor(
         conversationId = conversationId,
     )
 
-    override suspend fun runAssistPipelineForLiveSession(
+    override suspend fun runAssistLiveSession(
+        entityId: String,
         sampleRate: Int,
-        pipelineId: String,
         startMessage: String?,
         timeout: Duration,
-    ): Flow<AssistPipelineEvent> = runAssistPipeline(
-        startStage = "stt",
-        endStage = "tts",
-        input = mapOf("sample_rate" to sampleRate),
-        pipelineId = pipelineId,
-        conversationId = null,
-        extraData = buildMap {
-            put("live", true)
-            startMessage?.let { put("live_start_message", it) }
+    ): Flow<AssistPipelineEvent> = webSocketCore.subscribeTo(
+        SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN,
+        buildMap {
+            put("entity_id", entityId)
+            put("input", mapOf("sample_rate" to sampleRate))
+            startMessage?.let { put("start_message", it) }
             put("timeout", timeout.inWholeSeconds)
+            webSocketCore.server()?.deviceRegistryId?.let { put("device_id", it) }
         },
+        // The server drops the session with the connection; replaying the command would start a
+        // new session
+        reconnectPolicy = SubscriptionReconnectPolicy.Complete,
     )
 
     override suspend fun sendVoiceData(binaryHandlerId: Int, data: ByteArray): Boolean =
@@ -575,17 +577,14 @@ class WebSocketRepositoryImpl internal constructor(
         return response?.success == true
     }
 
-    @Suppress("LongParameterList")
     private suspend fun runAssistPipeline(
         startStage: String,
         endStage: String,
         input: Map<String, Any?>,
         pipelineId: String?,
         conversationId: String?,
-        extraData: Map<String, Any?> = emptyMap(),
     ): Flow<AssistPipelineEvent> {
         val data = buildMap {
-            putAll(extraData)
             put("start_stage", startStage)
             put("end_stage", endStage)
             put("input", input)
