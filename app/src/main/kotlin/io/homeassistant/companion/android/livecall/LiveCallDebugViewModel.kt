@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.homeassistant.companion.android.common.data.integration.Entity
 import io.homeassistant.companion.android.common.data.integration.EntityFilter
+import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.CONVERSATION_DOMAIN
+import io.homeassistant.companion.android.common.data.integration.supportsLiveSession
 import io.homeassistant.companion.android.common.data.servers.ServerManager
 import io.homeassistant.companion.android.common.data.servers.webSocketRepositoryOrNull
 import javax.inject.Inject
@@ -17,12 +19,9 @@ import kotlinx.coroutines.launch
 private const val DEBUG_START_MESSAGE =
     "Hello, this is your home. You left the garage door open. Do you want me to close it?"
 
-/** The domain of the live conversation entities. */
-private const val LIVE_CONVERSATION_DOMAIN = "live_conversation"
-
 private const val ATTRIBUTE_FRIENDLY_NAME = "friendly_name"
 
-/** A live conversation entity. */
+/** A live conversation entity: a conversation entity that holds live sessions. */
 internal data class LiveCallEntity(val id: String, val name: String)
 
 internal sealed interface LiveCallDebugUiState {
@@ -69,14 +68,18 @@ internal class LiveCallDebugViewModel @Inject constructor(
     private suspend fun loadEntities(): LiveCallDebugUiState {
         if (!manager.isSupported) return LiveCallDebugUiState.UnsupportedDevice
         val server = serverManager.getServer()
-        val states = server?.let {
+        val entities = server?.let {
             serverManager.webSocketRepositoryOrNull(it.id)
-                ?.getStates(EntityFilter(domains = setOf(LIVE_CONVERSATION_DOMAIN)))
+                ?.getStates(EntityFilter(domains = setOf(CONVERSATION_DOMAIN)))
+                ?.filter { entity -> entity.supportsLiveSession() }
         }
         return when {
-            server == null || states == null -> LiveCallDebugUiState.LoadFailed
-            states.isEmpty() -> LiveCallDebugUiState.NoEntities
-            else -> LiveCallDebugUiState.Ready(server.id, states.map { it.toLiveCallEntity() }.sortedBy { it.name })
+            server == null || entities == null -> LiveCallDebugUiState.LoadFailed
+            entities.isEmpty() -> LiveCallDebugUiState.NoEntities
+            else -> LiveCallDebugUiState.Ready(
+                server.id,
+                entities.map { it.toLiveCallEntity() }.sortedBy { it.name },
+            )
         }
     }
 }

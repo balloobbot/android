@@ -497,7 +497,7 @@ class WebSocketRepositoryImplTest {
             coEvery { webSocketCore.server() } returns null
 
             repository.runAssistLiveSession(
-                entityId = "live_conversation.live_echo",
+                entityId = "conversation.live_echo",
                 sampleRate = VOICE_SAMPLE_RATE,
                 startMessage = "Hello",
                 timeout = 1.hours,
@@ -505,7 +505,7 @@ class WebSocketRepositoryImplTest {
 
             assertEquals(
                 mapOf(
-                    "entity_id" to "live_conversation.live_echo",
+                    "entity_id" to "conversation.live_echo",
                     "input" to mapOf("sample_rate" to VOICE_SAMPLE_RATE),
                     "start_message" to "Hello",
                     "timeout" to 3600L,
@@ -528,7 +528,7 @@ class WebSocketRepositoryImplTest {
             coEvery { webSocketCore.server() } returns null
 
             repository.runAssistLiveSession(
-                entityId = "live_conversation.live_echo",
+                entityId = "conversation.live_echo",
                 sampleRate = VOICE_SAMPLE_RATE,
                 startMessage = null,
                 timeout = 1.hours,

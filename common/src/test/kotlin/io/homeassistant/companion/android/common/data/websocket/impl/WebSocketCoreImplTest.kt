@@ -1626,12 +1626,12 @@ class WebSocketCoreImplTest {
 
             webSocketCore.subscribeTo<AssistPipelineEvent>(
                 SUBSCRIBE_TYPE_ASSIST_LIVE_SESSION_RUN,
-                mapOf("entity_id" to "live_conversation.live_echo"),
+                mapOf("entity_id" to "conversation.live_echo"),
             ).test {
                 establishSubscription()
                 webSocketListener.onMessage(
                     mockConnection,
-                    """{"id":2,"type":"event","event":{"type":"run-start","data":{"entity_id":"live_conversation.live_echo","conversation_id":"01M9RQJX3M2NNT7S28W236ZZSN","runner_data":{"stt_binary_handler_id":1,"timeout":3600},"live":true,"tts_output":{"token":"abc.wav","url":"/api/assist_pipeline/live_audio/abc.wav","mime_type":"audio/x-wav","stream_response":true}},"timestamp":"2026-12-13T22:15:14.804532+00:00"}}""",
+                    """{"id":2,"type":"event","event":{"type":"run-start","data":{"entity_id":"conversation.live_echo","conversation_id":"01M9RQJX3M2NNT7S28W236ZZSN","runner_data":{"stt_binary_handler_id":1,"timeout":3600},"live":true,"tts_output":{"token":"abc.wav","url":"/api/assist_pipeline/live_audio/abc.wav","mime_type":"audio/x-wav","stream_response":true}},"timestamp":"2026-12-13T22:15:14.804532+00:00"}}""",
                 )
                 val runStart = awaitItem().data as AssistLiveSessionRunStart
                 assertEquals(1, runStart.runnerData["stt_binary_handler_id"])

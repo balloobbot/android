@@ -48,7 +48,7 @@ private const val AUDIO_PATH = "/api/assist_pipeline/live_audio/token.wav"
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveCallSessionTest {
 
-    private val request = LiveCallRequest(serverId = SERVER_ID, entityId = "live_conversation.live", startMessage = "Hi")
+    private val request = LiveCallRequest(serverId = SERVER_ID, entityId = "conversation.live", startMessage = "Hi")
     private val serverManager: ServerManager = mockk()
     private val repository: WebSocketRepository = mockk()
     private val audio: LiveCallAudio = mockk()
@@ -69,7 +69,7 @@ class LiveCallSessionTest {
         }
         coEvery {
             repository.runAssistLiveSession(
-                entityId = "live_conversation.live",
+                entityId = "conversation.live",
                 sampleRate = VOICE_SAMPLE_RATE,
                 startMessage = "Hi",
                 timeout = 1.hours,

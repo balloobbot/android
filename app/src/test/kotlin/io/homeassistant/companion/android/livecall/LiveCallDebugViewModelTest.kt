@@ -20,6 +20,11 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 private const val SERVER_ID = 3
 
+// ConversationEntityFeature of Home Assistant
+private const val CONTROL = 1
+private const val LIVE = 8
+private const val NO_TEXT = 16
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherJUnit5Extension::class)
 class LiveCallDebugViewModelTest {
@@ -34,24 +39,24 @@ class LiveCallDebugViewModelTest {
         coEvery { serverManager.webSocketRepository(SERVER_ID) } returns repository
     }
 
-    private fun entity(entityId: String, friendlyName: String?) = Entity(
+    private fun entity(entityId: String, friendlyName: String?, supportedFeatures: Int? = LIVE or NO_TEXT) = Entity(
         entityId = entityId,
         state = "idle",
-        attributes = mapOf("friendly_name" to friendlyName),
+        attributes = mapOf("friendly_name" to friendlyName, "supported_features" to supportedFeatures),
         lastChanged = LocalDateTime.MIN,
         lastUpdated = LocalDateTime.MIN,
     )
 
     private fun mockEntities(entities: List<Entity>?) {
-        coEvery { repository.getStates(EntityFilter(domains = setOf("live_conversation"))) } returns entities
+        coEvery { repository.getStates(EntityFilter(domains = setOf("conversation"))) } returns entities
     }
 
     @Test
     fun `Given a server with live conversation entities When the screen loads Then they are offered by name`() = runTest {
         mockEntities(
             listOf(
-                entity("live_conversation.unnamed", null),
-                entity("live_conversation.live_echo", "Live Echo"),
+                entity("conversation.unnamed", null),
+                entity("conversation.live_echo", "Live Echo"),
             ),
         )
 
@@ -63,12 +68,44 @@ class LiveCallDebugViewModelTest {
             LiveCallDebugUiState.Ready(
                 serverId = SERVER_ID,
                 entities = listOf(
-                    LiveCallEntity("live_conversation.live_echo", "Live Echo"),
-                    LiveCallEntity("live_conversation.unnamed", "live_conversation.unnamed"),
+                    LiveCallEntity("conversation.live_echo", "Live Echo"),
+                    LiveCallEntity("conversation.unnamed", "conversation.unnamed"),
                 ),
             ),
             viewModel.uiState.value,
         )
+    }
+
+    @Test
+    fun `Given conversation entities without live sessions When the screen loads Then they are not offered`() = runTest {
+        mockEntities(
+            listOf(
+                entity("conversation.home_assistant", "Home Assistant", supportedFeatures = CONTROL),
+                entity("conversation.no_features", "No features", supportedFeatures = null),
+                entity("conversation.google_ai_live", "Google AI Live", supportedFeatures = CONTROL or LIVE),
+            ),
+        )
+
+        val viewModel = LiveCallDebugViewModel(serverManager, manager)
+        advanceUntilIdle()
+
+        assertEquals(
+            LiveCallDebugUiState.Ready(
+                serverId = SERVER_ID,
+                entities = listOf(LiveCallEntity("conversation.google_ai_live", "Google AI Live")),
+            ),
+            viewModel.uiState.value,
+        )
+    }
+
+    @Test
+    fun `Given a server with only conversation entities without live sessions When the screen loads Then there is nothing to call`() = runTest {
+        mockEntities(listOf(entity("conversation.home_assistant", "Home Assistant", supportedFeatures = CONTROL)))
+
+        val viewModel = LiveCallDebugViewModel(serverManager, manager)
+        advanceUntilIdle()
+
+        assertEquals(LiveCallDebugUiState.NoEntities, viewModel.uiState.value)
     }
 
     @Test
@@ -103,17 +140,17 @@ class LiveCallDebugViewModelTest {
 
     @Test
     fun `Given a live conversation entity When a call is started Then the incoming call is reported for the entity`() = runTest {
-        mockEntities(listOf(entity("live_conversation.live_echo", "Live Echo")))
+        mockEntities(listOf(entity("conversation.live_echo", "Live Echo")))
         val viewModel = LiveCallDebugViewModel(serverManager, manager)
         advanceUntilIdle()
 
-        viewModel.startCall(LiveCallEntity("live_conversation.live_echo", "Live Echo"))
+        viewModel.startCall(LiveCallEntity("conversation.live_echo", "Live Echo"))
 
         verify {
             manager.reportIncomingCall(
                 match {
                     it.serverId == SERVER_ID &&
-                        it.entityId == "live_conversation.live_echo" &&
+                        it.entityId == "conversation.live_echo" &&
                         it.callerName == "Live Echo" &&
                         it.startMessage != null
                 },

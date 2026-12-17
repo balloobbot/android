@@ -183,7 +183,7 @@ interface WebSocketRepository {
      * Run a live session: the audio of the user and the audio of the live conversation entity
      * stay open until one side ends the session.
      *
-     * @param entityId a live conversation entity, an entity of the domain `live_conversation`
+     * @param entityId a live conversation entity, a conversation entity with the `LIVE` feature
      * @param startMessage what the live conversation entity says first
      * @param timeout how long the server lets the session last
      * @return a Flow that will emit all events for the session

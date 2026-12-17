@@ -212,6 +212,7 @@ import io.github.timoptr.mdiicons.generated.WindowShutterOpen
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.ALARM_CONTROL_PANEL_DOMAIN
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.CAMERA_DOMAIN
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.CLIMATE_DOMAIN
+import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.CONVERSATION_DOMAIN
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.COVER_DOMAIN
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.DEVICE_TRACKER_DOMAIN
 import io.homeassistant.companion.android.common.data.integration.IntegrationDomains.FAN_DOMAIN
@@ -484,6 +485,7 @@ object EntityExt {
 
     const val CLIMATE_SUPPORT_TARGET_TEMPERATURE = 1
     const val CLIMATE_SUPPORT_TARGET_TEMPERATURE_RANGE = 2
+    const val CONVERSATION_SUPPORT_LIVE = 8
     const val COVER_SUPPORT_SET_POSITION = 4
     const val FAN_SUPPORT_SET_SPEED = 1
     const val LIGHT_MODE_COLOR_TEMP = "color_temp"
@@ -633,6 +635,10 @@ fun Entity.getCoverPosition(): EntityPosition? {
         null
     }
 }
+
+/** Whether the entity is a conversation entity that holds live sessions. */
+fun Entity.supportsLiveSession(): Boolean =
+    domain == CONVERSATION_DOMAIN && supportsFeature(EntityExt.CONVERSATION_SUPPORT_LIVE)
 
 fun Entity.supportsFanSetSpeed(): Boolean = domain == FAN_DOMAIN && supportsFeature(EntityExt.FAN_SUPPORT_SET_SPEED)
 

@@ -148,7 +148,7 @@ private fun LiveCallDebugContentPreview() {
         LiveCallDebugContent(
             uiState = LiveCallDebugUiState.Ready(
                 serverId = 1,
-                entities = listOf(LiveCallEntity("live_conversation.live_echo", "Live Echo")),
+                entities = listOf(LiveCallEntity("conversation.live_echo", "Live Echo")),
             ),
             onStartCall = {},
         )
